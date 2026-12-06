@@ -985,7 +985,7 @@ async function main() {
     await waitFor(host, "!!document.querySelector('.game-card')");
     await evaluate(
       host,
-      `localStorage.setItem("playgo:profile", JSON.stringify({ name: "Alice", avatar: { text: "A", color: "#fb7185" } }))`,
+      `localStorage.removeItem("playgo:look"); localStorage.setItem("playgo:profile", JSON.stringify({ name: "Alice", avatar: { text: "A", color: "#fb7185" } }))`,
     );
     await host.call("Page.navigate", { url: BASE });
     await waitFor(host, "!!document.querySelector('.game-card')");
@@ -1018,6 +1018,51 @@ async function main() {
       (await evaluate(host, "document.documentElement.scrollHeight <= window.innerHeight + 1")) ===
         true,
     );
+    check(
+      "PC 大厅默认糖果客厅",
+      (await evaluate(
+        host,
+        `document.querySelector(".lobby")?.classList.contains("look-candy") === true`,
+      )) === true,
+    );
+    await click(host, ".look-btn");
+    check(
+      "切换到圣诞客厅",
+      (await evaluate(
+        host,
+        `document.querySelector(".lobby")?.classList.contains("look-xmas") === true`,
+      )) === true,
+    );
+    await waitFor(host, "!!document.querySelector('.lobby-room-canvas')", 6000);
+    await sleep(500);
+    await screenshot(host, "e2e-host-xmas");
+    await click(host, ".look-btn");
+    check(
+      "切换到像素房",
+      (await evaluate(
+        host,
+        `document.querySelector(".lobby")?.classList.contains("look-pixel") === true`,
+      )) === true,
+    );
+    check(
+      "像素房仍然渲染房间",
+      Boolean(await waitFor(host, "!!document.querySelector('.lobby-room-canvas')", 6000)),
+    );
+    check(
+      "像素偏好写入本机",
+      (await evaluate(host, `localStorage.getItem("playgo:look") === "pixel"`)) === true,
+    );
+    await click(host, ".look-btn");
+    check(
+      "切回糖果客厅",
+      (await evaluate(
+        host,
+        `document.querySelector(".lobby")?.classList.contains("look-candy") === true &&
+         document.querySelector(".lobby")?.classList.contains("look-xmas") === false`,
+      )) === true,
+    );
+    await waitFor(host, "!!document.querySelector('.lobby-room-canvas')", 6000);
+
     await clickByText(host, "设置");
     check(
       "PC 场景按钮打开房间面板",

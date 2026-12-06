@@ -1,12 +1,16 @@
 import type { ReactNode } from "react";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import type { Player, Room, RoomPreview, RoomSeatView } from "../../shared/protocol";
+import { useLook } from "../lib/look";
 import { useMediaQuery } from "../lib/useMediaQuery";
-import type { LobbyRoomSceneHandle } from "../scene/LobbyRoomScene";
+import type { CandyRoomSceneHandle } from "../scene/CandyRoomScene";
 import { Joystick } from "./Joystick";
 
 const LobbyRoomScene = lazy(() =>
   import("../scene/LobbyRoomScene").then((module) => ({ default: module.LobbyRoomScene })),
+);
+const CandyRoomScene = lazy(() =>
+  import("../scene/CandyRoomScene").then((module) => ({ default: module.CandyRoomScene })),
 );
 
 /**
@@ -24,7 +28,8 @@ export function LobbyPixelRoom({
   gameId: string | null;
   overlay?: ReactNode;
 }) {
-  const sceneRef = useRef<LobbyRoomSceneHandle>(null);
+  const sceneRef = useRef<CandyRoomSceneHandle>(null);
+  const { look, phase } = useLook();
   const coarse = useMediaQuery("(pointer: coarse)");
   const [failed, setFailed] = useState(false);
 
@@ -76,7 +81,7 @@ export function LobbyPixelRoom({
       <div className="lobby-room-stage">
         {failed ? (
           <div className="lobby-room-failed">
-            <b>这台设备暂时画不了像素房</b>
+            <b>这台设备暂时画不了房间</b>
             <span>浏览器没有可用的 WebGL；准备和开局不受影响。</span>
           </div>
         ) : (
@@ -92,12 +97,26 @@ export function LobbyPixelRoom({
               </div>
             }
           >
-            <LobbyRoomScene
-              ref={sceneRef}
-              preview={preview}
-              you={you}
-              onUnavailable={() => setFailed(true)}
-            />
+            {look !== "pixel" ? (
+              <CandyRoomScene
+                key={`${look}-${phase}`}
+                ref={sceneRef}
+                preview={preview}
+                profile={{ name: you.name, avatar: you.avatar }}
+                mode="lobby"
+                phase={phase}
+                season={look === "xmas" ? "xmas" : "normal"}
+                localId={you.id}
+                onUnavailable={() => setFailed(true)}
+              />
+            ) : (
+              <LobbyRoomScene
+                ref={sceneRef}
+                preview={preview}
+                you={you}
+                onUnavailable={() => setFailed(true)}
+              />
+            )}
           </Suspense>
         )}
         {overlay}

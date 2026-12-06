@@ -1,5 +1,8 @@
 # 大厅 · 候场像素房设计
 
+> **2026-12 更新**：房间外观改为可切换主题（见 [specs/011-look-themes.md](../specs/011-look-themes.md)）。
+> 默认「糖果客厅」平滑 3D，像素房保留为可选；本文的像素化管线描述对应像素主题，座位、移动、同步与布局结论对两套主题都成立。
+
 > 状态：已实现（2026-11-15）
 > 关联：`specs/009-lobby-pixel-room.md`、`docs/PROTOCOL.md`、`docs/JOIN-SCENE.md`
 > 范围：`/r/:code` 和 `/j/:code` 进房后的大厅；独立大屏 `/s/:code` 不改。

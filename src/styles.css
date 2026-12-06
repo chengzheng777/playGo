@@ -4647,3 +4647,433 @@ select {
     display: none;
   }
 }
+
+/* ============================================================
+   房间外观主题：糖果客厅（默认） / 像素房（specs/011）
+   ============================================================ */
+
+.look-candy {
+  --c-panel: #fffdfa;
+  --c-ink: #2c1a33;
+  --c-muted: #8a7480;
+  --c-line: rgba(44, 26, 51, 0.1);
+  --c-code: #4d7cff;
+  --c-topbar: rgba(255, 255, 255, 0.86);
+  --c-bar: #e9f4ff;
+  --c-stage: #cfe7ff;
+  --c-cta: linear-gradient(135deg, #ffcb2e, #ff9f1c);
+  --c-cta-ink: #3a2400;
+  --c-cta-shadow: 0 10px 24px rgba(255, 159, 28, 0.32);
+  background:
+    radial-gradient(900px 520px at 8% 0%, rgba(255, 255, 255, 0.9), transparent 60%),
+    radial-gradient(760px 480px at 96% 100%, rgba(120, 190, 255, 0.28), transparent 62%), #e9f4ff;
+  color: #22304d;
+}
+
+.look-candy.look-night {
+  --c-panel: #fff6ee;
+  --c-ink: #3a1730;
+  --c-muted: #8f6c5f;
+  --c-line: rgba(58, 23, 48, 0.12);
+  --c-code: #ffd166;
+  --c-topbar: rgba(22, 10, 26, 0.84);
+  --c-bar: #1b0f24;
+  --c-stage: #1b0d26;
+  --c-cta: linear-gradient(135deg, #ff8a5c, #ff6f91);
+  --c-cta-ink: #fff6ee;
+  --c-cta-shadow: 0 10px 24px rgba(255, 111, 145, 0.3);
+  background:
+    radial-gradient(900px 540px at 10% 102%, rgba(255, 138, 92, 0.24), transparent 64%),
+    radial-gradient(820px 500px at 94% -8%, rgba(255, 111, 145, 0.18), transparent 62%), #1b0f24;
+  color: #fff3e6;
+}
+
+.look-candy .lobby-room-canvas,
+.look-candy .scene-canvas {
+  image-rendering: auto;
+}
+
+.look-candy .topbar {
+  background: var(--c-topbar);
+  border-bottom-color: var(--c-line);
+  color: var(--c-ink);
+}
+
+.look-candy .room-code b {
+  color: var(--c-code);
+}
+
+.look-candy .room-code span,
+.look-candy .status {
+  color: var(--c-muted);
+}
+
+.look-candy .panel {
+  border: 0;
+  border-radius: 20px;
+  background: var(--c-panel);
+  color: var(--c-ink);
+  box-shadow: 0 16px 36px rgba(30, 20, 50, 0.16);
+}
+
+.look-candy .panel-head h2 {
+  color: var(--c-muted);
+}
+
+.look-candy .count,
+.look-candy .label,
+.look-candy .game-rule,
+.look-candy .setting-hint,
+.look-candy .cg-tag,
+.look-candy .empty-hint,
+.look-candy .chat-empty,
+.look-candy .hint {
+  color: var(--c-muted);
+}
+
+.look-candy .pname,
+.look-candy .cg-name,
+.look-candy .msg-text,
+.look-candy .word-chip {
+  color: var(--c-ink);
+}
+
+.look-candy .player {
+  border-bottom-color: var(--c-line);
+}
+
+.look-candy .me,
+.look-candy .msg.mine .msg-name {
+  color: #d9542f;
+}
+
+.look-candy .segmented {
+  background: rgba(44, 26, 51, 0.06);
+  border-color: var(--c-line);
+}
+
+.look-candy .segmented button {
+  color: var(--c-muted);
+}
+
+.look-candy .segmented button.on {
+  background: var(--c-code);
+  color: #fff;
+}
+
+.look-candy .chip,
+.look-candy .word-chip {
+  border-color: var(--c-line);
+  background: rgba(44, 26, 51, 0.05);
+  color: var(--c-muted);
+}
+
+.look-candy .input,
+.look-candy .word-batch {
+  border-color: var(--c-line);
+  background: #fff;
+  color: var(--c-ink);
+}
+
+.look-candy .input::placeholder {
+  color: rgba(44, 26, 51, 0.35);
+}
+
+.look-candy .input:focus,
+.look-candy .word-batch:focus {
+  border-color: rgba(77, 124, 255, 0.6);
+  box-shadow: 0 0 0 3px rgba(77, 124, 255, 0.14);
+}
+
+.look-candy .btn {
+  border-color: var(--c-line);
+  background: rgba(44, 26, 51, 0.06);
+  color: var(--c-ink);
+  border-radius: 14px;
+}
+
+.look-candy .btn-ghost {
+  background: transparent;
+}
+
+.look-candy .btn-primary {
+  border: 0;
+  border-radius: 999px;
+  background: var(--c-cta);
+  color: var(--c-cta-ink);
+  box-shadow: var(--c-cta-shadow);
+}
+
+.look-candy .btn-primary:disabled {
+  background: rgba(44, 26, 51, 0.1);
+  color: rgba(44, 26, 51, 0.45);
+  box-shadow: none;
+}
+
+.look-candy .game-pill {
+  border-color: var(--c-line);
+  background: rgba(44, 26, 51, 0.04);
+  color: var(--c-ink);
+  border-radius: 14px;
+}
+
+.look-candy .game-pill.on {
+  border-color: var(--c-code);
+  background: rgba(77, 124, 255, 0.1);
+}
+
+.look-candy .actionbar {
+  background: linear-gradient(180deg, transparent, var(--c-bar) 46%);
+}
+
+.look-candy .ready-summary {
+  color: var(--c-muted);
+}
+
+.look-candy .lobby-room {
+  background: transparent;
+  box-shadow: none;
+  color: var(--c-ink);
+}
+
+.look-candy .lobby-room-stage {
+  border: 0;
+  border-radius: 22px;
+  background: var(--c-stage);
+  box-shadow: 0 18px 40px rgba(30, 20, 50, 0.18);
+}
+
+.look-candy .lobby-room-head h2 {
+  color: var(--c-ink);
+}
+
+.look-candy .lobby-room-foot {
+  color: var(--c-muted);
+}
+
+.look-candy .lobby-room-tip {
+  color: var(--c-code);
+}
+
+.look-candy .lobby-tool {
+  border-color: var(--c-line);
+  background: var(--c-panel);
+  color: var(--c-ink);
+  border-radius: 999px;
+  box-shadow: 0 6px 16px rgba(30, 20, 50, 0.14);
+}
+
+.look-candy .lobby-tool:hover,
+.look-candy .lobby-tool.on {
+  border-color: var(--c-code);
+  color: var(--c-code);
+}
+
+.look-candy .lobby-chat-float {
+  border-color: var(--c-line);
+  background: var(--c-panel);
+  color: var(--c-ink);
+  border-radius: 18px;
+}
+
+.look-candy .lobby-chat-float .chat-panel {
+  color: var(--c-ink);
+}
+
+.look-candy .lobby-chat-float-head {
+  border-bottom-color: var(--c-line);
+}
+
+.look-candy .look-btn {
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* 入座页：只有场景换皮，HUD 保持可读 */
+.look-candy .join-hud {
+  background: linear-gradient(180deg, rgba(10, 6, 20, 0.34), rgba(10, 6, 20, 0));
+}
+
+.look-candy .join-icon-btn,
+.look-candy .join-hud-seats,
+.look-candy .join-hud-profile {
+  border-color: rgba(255, 255, 255, 0.22);
+  border-radius: 12px;
+  background: rgba(255, 253, 250, 0.92);
+  color: #2c1a33;
+}
+
+.look-candy .join-hud-code b {
+  color: #fff;
+  text-shadow: 0 2px 12px rgba(20, 10, 30, 0.45);
+}
+
+.look-candy .join-hud-code span,
+.look-candy .join-hud-host,
+.look-candy .join-hud-meta {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.look-candy .join-hud-seats {
+  color: #5b4a5e;
+}
+
+.look-candy .join-hud-seats b {
+  color: var(--c-code);
+}
+
+.look-candy .join-key-hint {
+  border-color: rgba(44, 26, 51, 0.12);
+  border-radius: 10px;
+  background: rgba(255, 253, 250, 0.9);
+  color: #5b4a5e;
+}
+
+.look-candy .join-dock {
+  border-top-color: rgba(44, 26, 51, 0.12);
+  background: var(--c-panel);
+  color: var(--c-ink);
+}
+
+.look-candy .join-dock-sub {
+  color: var(--c-muted);
+}
+
+.look-candy .join-sit-btn {
+  border: 0;
+  border-radius: 999px;
+  background: var(--c-cta);
+  color: var(--c-cta-ink);
+  box-shadow: var(--c-cta-shadow);
+}
+
+.look-candy .join-sit-btn.ready {
+  background: rgba(44, 26, 51, 0.1);
+  color: var(--c-ink);
+  box-shadow: none;
+}
+
+.look-candy .joystick {
+  border-color: rgba(44, 26, 51, 0.16);
+  background: rgba(255, 253, 250, 0.6);
+}
+
+.look-candy .joystick::before,
+.look-candy .joystick::after {
+  background: rgba(44, 26, 51, 0.12);
+}
+
+.look-candy .joystick-knob {
+  border-color: rgba(255, 159, 28, 0.7);
+  background: rgba(255, 205, 70, 0.9);
+  box-shadow: 0 0 0 3px rgba(255, 203, 46, 0.16);
+}
+
+.room-code span,
+.room-code b,
+.status {
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .status span {
+    display: none;
+  }
+
+  .lobby .topbar,
+  .join-scene-page .join-hud {
+    gap: 8px;
+  }
+}
+
+.look-candy .actionbar {
+  background: linear-gradient(180deg, transparent, var(--c-bar) 22%);
+  backdrop-filter: blur(6px);
+}
+
+.look-candy .join-dock-status {
+  color: var(--c-ink);
+}
+
+.look-candy .join-dock {
+  background: var(--c-panel);
+  border-top-color: var(--c-line);
+}
+
+.look-candy.look-day .join-hud {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
+}
+
+.look-candy.look-day .join-hud-code b {
+  color: #22304d;
+  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.6);
+}
+
+.look-candy.look-day .join-hud-code span,
+.look-candy.look-day .join-hud-host,
+.look-candy.look-day .join-hud-meta {
+  color: #38506f;
+}
+
+.look-candy.look-night .join-hud-code b {
+  color: #fff3e6;
+  text-shadow: 0 2px 12px rgba(20, 10, 30, 0.45);
+}
+
+.look-candy.look-night .join-hud-code span,
+.look-candy.look-night .join-hud-host,
+.look-candy.look-night .join-hud-meta {
+  color: rgba(255, 243, 230, 0.8);
+}
+
+.look-candy .lobby-room-head .count {
+  color: var(--c-muted);
+}
+
+.look-candy.look-night .topbar {
+  color: #ffe9dc;
+}
+
+.look-candy.look-night .lobby-room-head h2 {
+  color: #ffe9dc;
+}
+
+.look-candy.look-night .lobby-room-head .count,
+.look-candy.look-night .lobby-room-foot {
+  color: #d8b8c9;
+}
+
+.look-candy.look-night .lobby-room-tip {
+  color: var(--c-code);
+}
+
+.look-candy.look-night .btn-ghost,
+.look-candy.look-night .btn {
+  color: #ffe9dc;
+  border-color: rgba(255, 214, 190, 0.18);
+}
+
+.look-candy.look-night .btn-primary {
+  color: var(--c-cta-ink);
+}
+
+/* ---------- 圣诞皮肤：沿用糖果主题，只换点缀色 ---------- */
+
+.look-candy.look-xmas {
+  --c-code: #c0392b;
+  --c-cta: linear-gradient(135deg, #43a06f, #2f7a52);
+  --c-cta-ink: #f7fff9;
+  --c-cta-shadow: 0 10px 24px rgba(47, 122, 82, 0.3);
+}
+
+.look-candy.look-xmas.look-night {
+  --c-code: #ffd166;
+  --c-cta: linear-gradient(135deg, #e05a4e, #b83227);
+  --c-cta-ink: #fff6ee;
+  --c-cta-shadow: 0 10px 24px rgba(184, 50, 39, 0.32);
+}
+
+.look-candy.look-xmas .segmented button.on {
+  background: var(--c-cta);
+  color: var(--c-cta-ink);
+}

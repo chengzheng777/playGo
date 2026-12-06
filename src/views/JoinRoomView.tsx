@@ -5,15 +5,23 @@ import { JoinRoomHud } from "../components/JoinRoomHud";
 import { Joystick } from "../components/Joystick";
 import { ProfileEditor } from "../components/ProfileEditor";
 import { SeatMapLite } from "../components/SeatMapLite";
+import { useLook } from "../lib/look";
 import { type RoomPreviewState, useRoomPreview } from "../lib/room-preview";
 import { useMediaQuery } from "../lib/useMediaQuery";
-import type { JoinRoomSceneHandle } from "../scene/JoinRoomScene";
 import { buildChairSpots, chairSeatIndices, emptyChairs } from "../scene/layout";
 import { store, useAppState } from "../store";
 
 const JoinRoomScene = lazy(() =>
   import("../scene/JoinRoomScene").then((module) => ({ default: module.JoinRoomScene })),
 );
+const CandyRoomScene = lazy(() =>
+  import("../scene/CandyRoomScene").then((module) => ({ default: module.CandyRoomScene })),
+);
+type SceneHandle = {
+  sit: (seat?: number) => void;
+  standUp: () => void;
+  setJoystick: (x: number, y: number) => void;
+};
 
 type RenderMode = "scene" | "lite";
 
@@ -75,7 +83,8 @@ export function JoinRoomView() {
   const [sitting, setSitting] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [seatInfo, setSeatInfo] = useState<RoomSeatView | null>(null);
-  const sceneRef = useRef<JoinRoomSceneHandle>(null);
+  const sceneRef = useRef<SceneHandle>(null);
+  const { look, phase } = useLook();
   const coarsePointer = useMediaQuery("(pointer: coarse)");
 
   useEffect(() => {
@@ -130,8 +139,13 @@ export function JoinRoomView() {
               : "走到空椅子旁"
             : "点一把空椅子";
 
+  const lookClass =
+    look === "pixel"
+      ? " look-pixel"
+      : ` look-candy${look === "xmas" ? " look-xmas" : ""} look-${phase}`;
+
   return (
-    <div className="join-scene-page">
+    <div className={`join-scene-page${lookClass}`}>
       <div className="join-stage">
         {preview && mode === "scene" && (
           <Suspense
@@ -146,19 +160,39 @@ export function JoinRoomView() {
               </div>
             }
           >
-            <JoinRoomScene
-              ref={sceneRef}
-              preview={preview}
-              profile={profile}
-              disabled={disabled}
-              onNearSeat={setNearSeat}
-              onSitRequest={handleSceneSit}
-              onSeatSelect={setSeatInfo}
-              onUnavailable={() => {
-                setMode("lite");
-                setSitting(false);
-              }}
-            />
+            {look !== "pixel" ? (
+              <CandyRoomScene
+                key={`${look}-${phase}`}
+                ref={sceneRef}
+                preview={preview}
+                profile={profile}
+                mode="join"
+                phase={phase}
+                season={look === "xmas" ? "xmas" : "normal"}
+                disabled={disabled}
+                onNearSeat={setNearSeat}
+                onSitRequest={handleSceneSit}
+                onSeatSelect={setSeatInfo}
+                onUnavailable={() => {
+                  setMode("lite");
+                  setSitting(false);
+                }}
+              />
+            ) : (
+              <JoinRoomScene
+                ref={sceneRef}
+                preview={preview}
+                profile={profile}
+                disabled={disabled}
+                onNearSeat={setNearSeat}
+                onSitRequest={handleSceneSit}
+                onSeatSelect={setSeatInfo}
+                onUnavailable={() => {
+                  setMode("lite");
+                  setSitting(false);
+                }}
+              />
+            )}
           </Suspense>
         )}
 

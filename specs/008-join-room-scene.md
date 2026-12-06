@@ -1,5 +1,6 @@
 # 008 · 像素房间入座
 
+> 渲染管线现在是可切换主题：默认糖果客厅，像素房保留为可选，见 [specs/011-look-themes.md](011-look-themes.md)。本文描述像素主题，座位、移动、同步与布局行为不变。
 - 状态：active
 - 关联：`specs/001-room-and-lobby.md`、`docs/PROTOCOL.md`、`docs/JOIN-SCENE.md`、`CHANGELOG.md`
 - 新增接口：`GET /api/rooms/:code`

@@ -1,5 +1,6 @@
 # 009 · 大厅像素房与位置同步
 
+> 渲染管线现在是可切换主题：默认糖果客厅，像素房保留为可选，见 [specs/011-look-themes.md](011-look-themes.md)。本文描述像素主题，座位、移动、同步与布局行为不变。
 - 状态：active
 - 关联：`specs/008-join-room-scene.md`、`docs/PROTOCOL.md`、`docs/LOBBY-SCENE.md`、`CHANGELOG.md`
 - 新增消息：`player.move`、`player.moved`

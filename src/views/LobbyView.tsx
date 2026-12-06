@@ -11,6 +11,7 @@ import { PlayerList } from "../components/PlayerList";
 import { ProfileEditor } from "../components/ProfileEditor";
 import { QrCard } from "../components/QrCard";
 import { ScreenLinkCard } from "../components/ScreenLinkCard";
+import { toggleLook, useLook } from "../lib/look";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { store, useAppState } from "../store";
 
@@ -59,6 +60,7 @@ export function LobbyView() {
   const state = useAppState();
   const { room, you, settings, drawSettings } = state;
   const pc = useMediaQuery("(min-width: 920px)");
+  const { look, phase } = useLook();
   const [drawer, setDrawer] = useState<Drawer | null>(null);
   const [chatOpen, setChatOpen] = useState(true);
   const [roomFocus, setRoomFocus] = useState<RoomFocus>("game");
@@ -169,8 +171,13 @@ export function LobbyView() {
     setWordHint("");
   }
 
+  const lookClass =
+    look === "pixel"
+      ? " look-pixel"
+      : ` look-candy${look === "xmas" ? " look-xmas" : ""} look-${phase}`;
+
   return (
-    <div className={`lobby${pc ? " lobby-pc-page" : ""}`}>
+    <div className={`lobby${pc ? " lobby-pc-page" : ""}${lookClass}`}>
       <header className="topbar">
         <div className="room-code">
           <span>房间</span>
@@ -181,8 +188,19 @@ export function LobbyView() {
         </button>
         <div className={`status status-${state.conn}`}>
           <i />
-          {CONN_LABEL[state.conn] ?? state.conn}
+          <span>{CONN_LABEL[state.conn] ?? state.conn}</span>
         </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-mini look-btn"
+          onClick={() => toggleLook()}
+          title={`当前：${
+            look === "candy" ? "糖果客厅" : look === "xmas" ? "糖果客厅 · 圣诞" : "像素房"
+          }，点击切换外观`}
+          aria-label="切换房间外观"
+        >
+          🌗
+        </button>
         <button className="btn btn-ghost btn-mini" onClick={() => store.leave()}>
           离开
         </button>
