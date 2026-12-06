@@ -10,6 +10,7 @@ import type {
   DrawView,
   ErrorCode,
   GameAction,
+  PartyGameView,
   Player,
   Room,
   ServerMessage,
@@ -66,6 +67,7 @@ export interface AppState {
   uno: UnoView | null;
   color: ColorView | null;
   draw: DrawView | null;
+  party: PartyGameView | null;
   drawEvent: DrawEvent | null;
   /** 服务端时间 - 本地时间，用于倒计时校准 */
   serverOffset: number;
@@ -152,6 +154,7 @@ class Store {
       uno: null,
       color: null,
       draw: null,
+      party: null,
       drawEvent: null,
       serverOffset: 0,
     };
@@ -278,6 +281,7 @@ class Store {
       uno: null,
       color: null,
       draw: null,
+      party: null,
       drawEvent: null,
     });
     history.replaceState(null, "", `/j/${roomCode}`);
@@ -463,6 +467,7 @@ class Store {
       uno: null,
       color: null,
       draw: null,
+      party: null,
       drawEvent: null,
     });
     history.replaceState(null, "", "/");
@@ -618,6 +623,7 @@ class Store {
           uno: null,
           color: null,
           draw: null,
+          party: null,
           drawEvent: null,
         });
         history.replaceState(null, "", `/r/${room.code}`);
@@ -637,6 +643,7 @@ class Store {
           uno,
           color,
           draw,
+          party,
           serverTime,
         } = message.data;
         this.applySession(room.code, token);
@@ -657,6 +664,7 @@ class Store {
           uno,
           color,
           draw,
+          party,
           drawEvent: null,
           serverOffset: serverTime - Date.now(),
         });
@@ -757,6 +765,7 @@ class Store {
         uno: null,
         color: null,
         draw: null,
+        party: null,
         drawEvent: null,
       });
       return;
@@ -780,6 +789,7 @@ class Store {
         uno: null,
         color: null,
         draw: null,
+        party: null,
         drawEvent: null,
       });
       history.replaceState(null, "", "/");

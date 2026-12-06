@@ -784,6 +784,85 @@ async function main() {
   check("重连保留大厅位置", moveResumed.data.you.x === 5.2 && moveResumed.data.you.z === -4.2);
   moveResume.close();
 
+  // ---- 聚会游戏（party 通道）----
+  console.log("\n聚会游戏通道");
+  const partyHost = new Client("聚会房主");
+  await partyHost.connect();
+  partyHost.send("room.create", { name: "PartyHost", role: "player", gameId: "most-likely" });
+  const partyCreated = await partyHost.next((m) => m.type === "room.created");
+  const partyCode = partyCreated.data.room.code;
+  partyHost.send("player.ready", { ready: true });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  partyHost.send("game.start", {});
+  const partyTooFew = await partyHost.next(
+    (m) => m.type === "error" && m.data.code === "BAD_PHASE",
+  );
+  check("人数不够时按目录拒绝开局", partyTooFew.data.message.includes("3 名"));
+
+  const partyGuest = new Client("聚会玩家");
+  await partyGuest.connect();
+  partyGuest.send("room.join", {
+    code: partyCode,
+    name: "PartyGuest",
+    role: "player",
+    ready: true,
+  });
+  await partyGuest.next((m) => m.type === "room.state");
+  partyHost.send("game.select", { gameId: "lockpick" });
+  await partyHost.next((m) => m.type === "room.state" && m.data.gameId === "lockpick");
+  partyHost.send("game.start", {});
+  const partyStart = await partyHost.next((m) => m.type === "room.state" && m.data.party);
+  check(
+    "聚会游戏开局下发 party 视图",
+    partyStart.data.party?.gameId === "lockpick" && partyStart.data.party.clues.length === 2,
+  );
+  const guestStart = await partyGuest.next((m) => m.type === "room.state" && m.data.party);
+  check(
+    "每个人只拿到自己的线索",
+    guestStart.data.party.clues.join("|") !== partyStart.data.party.clues.join("|"),
+  );
+  partyGuest.send("game.action", { action: { type: "digits", digits: [0, 0, 0, 0] } });
+  const partyAction = await partyHost.next(
+    (m) => m.type === "room.state" && m.data.party && m.data.party.lastGuess !== null,
+  );
+  check("聚会游戏动作走通", Array.isArray(partyAction.data.party.lastGuess));
+  partyHost.send("game.back", {});
+  const partyBack = await partyHost.next(
+    (m) => m.type === "room.state" && m.data.party === null && m.data.room.phase === "lobby",
+  );
+  check("聚会游戏能回大厅", partyBack.data.room.phase === "lobby");
+  // 狼人杀：6 人开局，编号 1–6，身份只发本人
+  const wwHost = new Client("狼人杀房主");
+  await wwHost.connect();
+  wwHost.send("room.create", { name: "WolfHost", role: "player", gameId: "werewolf" });
+  const wwCreated = await wwHost.next((m) => m.type === "room.created");
+  const wwCode = wwCreated.data.room.code;
+  const wwGuests = [];
+  for (let index = 0; index < 5; index += 1) {
+    const client = new Client(`狼人${index}`);
+    await client.connect();
+    client.send("room.join", { code: wwCode, name: `Wolf${index}`, role: "player", ready: true });
+    await client.next((m) => m.type === "room.state");
+    wwGuests.push(client);
+  }
+  wwHost.send("player.ready", { ready: true });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  wwHost.send("game.start", {});
+  const wwStart = await wwHost.next((m) => m.type === "room.state" && m.data.party);
+  const wwView = wwStart.data.party;
+  check("狼人杀 6 人开局", wwView.gameId === "werewolf" && wwView.players.length === 6);
+  check(
+    "狼人杀编号 1–6",
+    wwView.players.map((player) => player.number).join(",") === "1,2,3,4,5,6",
+  );
+  check(
+    "狼人杀身份只发本人",
+    Boolean(wwView.myRole) && wwView.players.every((player) => player.role === undefined),
+  );
+  wwHost.close();
+  for (const client of wwGuests) client.close();
+  partyHost.close();
+  partyGuest.close();
   seatHost.close();
   sitterA.close();
   sitterB.close();

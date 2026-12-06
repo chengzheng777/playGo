@@ -8,12 +8,13 @@ import { HomeView } from "./views/HomeView";
 import { JoinRoomView } from "./views/JoinRoomView";
 import { LobbyView } from "./views/LobbyView";
 import { OnboardingView } from "./views/OnboardingView";
+import { PartyGameView } from "./views/party/PartyGameView";
 import { ScreenLobbyView, ScreenWaitView } from "./views/ScreenView";
 import { UnoGameView } from "./views/UnoView";
 
 export function App() {
   const state = useAppState();
-  const inGame = Boolean(state.game || state.uno || state.color || state.draw);
+  const inGame = Boolean(state.game || state.uno || state.color || state.draw || state.party);
   const isScreen = state.view === "screen";
 
   return (
@@ -25,7 +26,9 @@ export function App() {
           {state.view === "home" && <HomeView />}
           {state.view === "join" && <JoinRoomView />}
           {(state.view === "lobby" || isScreen) &&
-            (state.game ? (
+            (state.party ? (
+              <PartyGameView />
+            ) : state.game ? (
               <GameView />
             ) : state.uno ? (
               <UnoGameView />

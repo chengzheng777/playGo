@@ -19,6 +19,7 @@ import {
 } from "../shared/protocol";
 import type { ColorGame } from "./games/color";
 import type { DrawGame } from "./games/draw";
+import type { PartyGame } from "./games/party";
 import type { UnoGame } from "./games/uno";
 import type { YiyuGame } from "./games/yiyu";
 
@@ -38,6 +39,8 @@ export interface RoomRecord {
   uno: UnoGame | null;
   color: ColorGame | null;
   draw: DrawGame | null;
+  /** 新一批聚会游戏共用一个槽位 */
+  party: PartyGame | null;
 }
 
 export type JoinError = "ROOM_NOT_FOUND" | "ROOM_FULL" | "NAME_TAKEN" | "BAD_TOKEN" | "BAD_PHASE";
@@ -212,6 +215,7 @@ export class RoomManager {
       uno: null,
       color: null,
       draw: null,
+      party: null,
     };
     this.rooms.set(code, record);
     return { record, player, token };

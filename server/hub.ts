@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import { z } from "zod";
-import { isPlayableGame } from "../shared/games";
+import { checkPlayerCount, isPlayableGame } from "../shared/games";
 import {
   type Avatar,
   type ChatMessage,
@@ -16,6 +16,7 @@ import {
   MAX_DRAW_WORDS,
   MAX_NAME_LEN,
   MAX_PLAYERS,
+  type PartyGameAction,
   type Player,
   PROTOCOL_VERSION,
   type Role,
@@ -26,6 +27,7 @@ import {
 } from "../shared/protocol";
 import { ColorGame } from "./games/color";
 import { DrawGame } from "./games/draw";
+import { createPartyGame, isPartyGameId } from "./games/index";
 import { UnoGame } from "./games/uno";
 import { YiyuGame } from "./games/yiyu";
 import type { RoomManager, RoomRecord } from "./rooms";
@@ -147,6 +149,39 @@ const gameActionSchema = z.object({
       }),
       photo: z.string().min(32).max(320_000),
     }),
+    // 聚会游戏：动作类型不多，统一放在一个联合里，具体由对应引擎校验
+    z.object({ type: z.literal("word"), text: z.string().trim().min(1).max(12) }),
+    z.object({
+      type: z.literal("vote"),
+      targetId: z.string().trim().min(1).max(64).nullable().optional(),
+      chainId: z.string().trim().min(1).max(64).optional(),
+    }),
+    z.object({ type: z.literal("next") }),
+    z.object({
+      type: z.literal("write"),
+      lines: z.array(z.string().trim().min(1).max(40)).length(3),
+    }),
+    z.object({ type: z.literal("tap") }),
+    z.object({ type: z.literal("cut"), wireIndex: z.number().int().min(0).max(8) }),
+    z.object({ type: z.literal("press"), buttonIndex: z.number().int().min(0).max(8) }),
+    z.object({ type: z.literal("dial"), value: z.number().int().min(0).max(9) }),
+    z.object({ type: z.literal("submit") }),
+    z.object({
+      type: z.literal("digits"),
+      digits: z.array(z.number().int().min(0).max(9)).length(4),
+    }),
+    z.object({ type: z.literal("guard"), targetId: z.string().trim().min(1).max(64).nullable() }),
+    z.object({
+      type: z.literal("wolf-kill"),
+      targetId: z.string().trim().min(1).max(64).nullable(),
+    }),
+    z.object({
+      type: z.literal("witch"),
+      action: z.enum(["save", "poison", "none"]),
+      targetId: z.string().trim().min(1).max(64).optional(),
+    }),
+    z.object({ type: z.literal("seer"), targetId: z.string().trim().min(1).max(64) }),
+    z.object({ type: z.literal("hunter"), targetId: z.string().trim().min(1).max(64).nullable() }),
   ]),
 });
 
@@ -318,6 +353,7 @@ export class Hub {
       if (record.game?.tick(now)) changed = true;
       if (record.color?.tick(now)) changed = true;
       if (record.draw?.tick(now)) changed = true;
+      if (record.party?.tick(now)) changed = true;
       if (!changed) continue;
       record.version += 1;
       this.broadcast(record.room.code);
@@ -694,7 +730,8 @@ export class Hub {
       record.game?.phase === "ended" ||
       record.uno?.phase === "ended" ||
       record.color?.phase === "ended" ||
-      record.draw?.phase === "ended";
+      record.draw?.phase === "ended" ||
+      record.party?.phase === "ended";
     if (record.room.phase === "playing" && !ended) {
       this.replyError(conn, "BAD_PHASE", "游戏已经开始了");
       return;
@@ -707,14 +744,9 @@ export class Hub {
     // 参赛者是 role=player 的在线玩家；房主参赛时也包含房主
     const participants = record.room.players.filter((player) => player.role === "player");
     const connected = participants.filter((player) => player.connected);
-    if (connected.length < 2) {
-      this.replyError(
-        conn,
-        "BAD_PHASE",
-        record.room.hostPlays
-          ? "至少需要 2 名参赛者（含房主）"
-          : "至少需要 2 名参赛者（房主是大屏，不参赛）",
-      );
+    const countError = checkPlayerCount(record.gameId, connected.length);
+    if (countError) {
+      this.replyError(conn, "BAD_PHASE", countError);
       return;
     }
     const notReady = connected.filter((player) => !player.ready);
@@ -732,11 +764,23 @@ export class Hub {
       .filter((player) => player.role !== "player" && player.connected)
       .map((player) => player.id);
 
-    if (record.gameId === "uno") {
+    if (isPartyGameId(record.gameId)) {
+      const party = createPartyGame(record.gameId, connected, Date.now());
+      if (!party) {
+        this.replyError(conn, "BAD_PHASE", "这个游戏还没做好");
+        return;
+      }
+      record.party = party;
+      record.game = null;
+      record.uno = null;
+      record.color = null;
+      record.draw = null;
+    } else if (record.gameId === "uno") {
       record.uno = new UnoGame(connected, Date.now());
       record.game = null;
       record.color = null;
       record.draw = null;
+      record.party = null;
     } else if (record.gameId === "color") {
       record.color = new ColorGame(
         connected,
@@ -751,12 +795,14 @@ export class Hub {
       record.game = null;
       record.uno = null;
       record.draw = null;
+      record.party = null;
     } else if (record.gameId === "draw") {
       // 离线玩家不进入本局，也不占画手轮次
       record.draw = new DrawGame(connected, { ...record.drawSettings }, Date.now());
       record.game = null;
       record.uno = null;
       record.color = null;
+      record.party = null;
     } else {
       record.game = new YiyuGame(
         connected,
@@ -771,6 +817,7 @@ export class Hub {
       record.uno = null;
       record.color = null;
       record.draw = null;
+      record.party = null;
     }
     record.room.phase = "playing";
     record.version += 1;
@@ -783,7 +830,9 @@ export class Hub {
 
     const now = Date.now();
     let changed = false;
-    if (record.game) {
+    if (record.party) {
+      changed = record.party.action(conn.playerId, action as PartyGameAction, now);
+    } else if (record.game) {
       changed = record.game.action(conn.playerId, action as YiyuAction, now);
     } else if (record.uno) {
       changed = record.uno.action(conn.playerId, action as UnoAction, now);
@@ -825,6 +874,7 @@ export class Hub {
     record.uno = null;
     record.color = null;
     record.draw = null;
+    record.party = null;
     for (const player of record.room.players) player.ready = false;
     // 房主参赛是房间规则，不是一次性的准备动作；回大厅后保持参赛并自动 ready
     if (record.room.hostPlays) {
@@ -850,6 +900,7 @@ export class Hub {
     record.uno?.setConnected(playerId, false);
     record.color?.setConnected(playerId, false);
     record.draw?.setConnected(playerId, false);
+    record.party?.setConnected(playerId, false);
     record.version += 1;
     this.broadcast(roomCode);
     this.scheduleRemoval(roomCode, playerId);
@@ -919,6 +970,7 @@ export class Hub {
         uno: record.uno?.viewFor(player.id) ?? null,
         color: record.color?.viewFor(player.id) ?? null,
         draw: record.draw?.viewFor(player.id) ?? null,
+        party: record.party?.viewFor(player.id) ?? null,
       },
     };
   }
