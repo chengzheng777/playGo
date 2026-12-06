@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="mock.css" />
+    <title>003 · 一起 UNO</title>
+    <style>
+      .uno-card {
+        width: 64px;
+        height: 92px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        font-size: 28px;
+        font-weight: 800;
+        color: rgba(0, 0, 0, 0.75);
+        border: 2px solid rgba(0, 0, 0, 0.25);
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+        flex: none;
+      }
+      .uno-card.red {
+        background: #ef4444;
+      }
+      .uno-card.yellow {
+        background: #fbbf24;
+      }
+      .uno-card.green {
+        background: #22c55e;
+      }
+      .uno-card.blue {
+        background: #3b82f6;
+      }
+      .uno-card.wild {
+        background: conic-gradient(#ef4444, #fbbf24, #22c55e, #3b82f6, #ef4444);
+      }
+      .uno-card.small {
+        width: 44px;
+        height: 62px;
+        font-size: 19px;
+        border-radius: 8px;
+        border-width: 1.5px;
+      }
+      .uno-card.playable {
+        outline: 3px solid rgba(255, 255, 255, 0.85);
+        outline-offset: 2px;
+      }
+      .pile {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+      }
+      .seat {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .seat.turn {
+        border-color: rgba(62, 224, 143, 0.5);
+        background: rgba(62, 224, 143, 0.08);
+      }
+      .seat b {
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="board">
+      <div class="head">
+        <span class="no">003</span>
+        <h1>一起 UNO</h1>
+        <span class="sub">2–8 人 · 先出完手牌获胜</span>
+        <div class="badges">
+          <span class="badge easy">简单</span>
+          <span class="badge ghost">大屏观战</span>
+          <span class="badge ghost">手牌只有自己看</span>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="tv">
+          <div class="tv-bezel">
+            <div class="tv-screen">
+              <div class="hud">
+                <span class="pill">房间 8421</span>
+                <span class="pill accent">红 · 顺时针</span>
+                <span class="spacer"></span>
+                <span>轮到 小满</span>
+                <span class="pill">牌堆 32</span>
+              </div>
+
+              <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 16px 28px 18px">
+                <div class="pile" style="justify-content: center; padding-top: 6px">
+                  <div class="uno-card blue">5</div>
+                  <div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+                    <span class="tiny">弃牌堆顶</span>
+                    <div class="uno-card red">7</div>
+                    <span class="tiny">可以接：红 / 7 / 功能牌</span>
+                  </div>
+                  <div class="uno-card wild">★</div>
+                </div>
+
+                <div class="row" style="justify-content: center; gap: 10px">
+                  <div class="seat turn">
+                    <div class="avatar sm">🦊</div>
+                    <span class="name">小满</span>
+                    <b>5</b>
+                  </div>
+                  <div class="seat">
+                    <div class="avatar sm">🐼</div>
+                    <span class="name">阿哲</span>
+                    <b>7</b>
+                  </div>
+                  <div class="seat">
+                    <div class="avatar sm">🐸</div>
+                    <span class="name">七喜</span>
+                    <b>6</b>
+                  </div>
+                  <div class="seat">
+                    <div class="avatar sm">🐯</div>
+                    <span class="name">大熊</span>
+                    <b>9</b>
+                  </div>
+                </div>
+
+                <div class="row" style="gap: 10px; margin-top: auto">
+                  <span class="pill">大屏不参赛、不能出牌</span>
+                  <span class="spacer"></span>
+                  <span class="tiny">每人 7 张 · 出完即胜</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="caption">大屏 · 弃牌堆顶、出牌方向、每个人还剩几张</div>
+        </div>
+
+        <div class="phones">
+          <div>
+            <div class="phone">
+              <div class="statusbar"><span>21:20</span><span>5G ▮</span></div>
+              <div class="pbody">
+                <div class="row" style="gap: 6px">
+                  <span class="pill accent">轮到你</span>
+                  <span class="spacer"></span>
+                  <span class="pill" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4)">红</span>
+                </div>
+                <div class="tiny">只能出红、7 或功能牌</div>
+                <div class="card center" style="flex: 1; min-height: 0; gap: 10px">
+                  <div class="row" style="justify-content: center; gap: 8px; flex-wrap: wrap">
+                    <div class="uno-card small red playable">7</div>
+                    <div class="uno-card small red">2</div>
+                    <div class="uno-card small blue">5</div>
+                    <div class="uno-card small wild playable">★</div>
+                    <div class="uno-card small yellow">+2</div>
+                    <div class="uno-card small green">9</div>
+                  </div>
+                  <div class="tiny">白边框 = 现在能出</div>
+                </div>
+                <button class="btn primary block">出这张</button>
+                <button class="btn block">摸一张</button>
+              </div>
+            </div>
+            <div class="caption">手机 · 出牌者：手牌只有自己看得到</div>
+          </div>
+
+          <div>
+            <div class="phone">
+              <div class="statusbar"><span>21:20</span><span>5G ▮</span></div>
+              <div class="pbody">
+                <div class="row" style="gap: 6px">
+                  <span class="pill">等待</span>
+                  <span class="spacer"></span>
+                  <span class="pill" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4)">红</span>
+                </div>
+                <div class="tiny">等 小满 出牌</div>
+                <div class="card center" style="flex: 1; min-height: 0; gap: 10px">
+                  <div class="row" style="justify-content: center; gap: 8px; flex-wrap: wrap">
+                    <div class="uno-card small blue">3</div>
+                    <div class="uno-card small green">8</div>
+                    <div class="uno-card small yellow">1</div>
+                    <div class="uno-card small red">4</div>
+                    <div class="uno-card small blue">+2</div>
+                  </div>
+                  <div class="tiny">你的 5 张手牌</div>
+                </div>
+                <div class="tiny" style="text-align: center">不在你的回合，按钮会变灰</div>
+              </div>
+            </div>
+            <div class="caption">手机 · 其他人：看得到自己的牌，看不到别人的</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>一局怎么走</h4>
+          <p>
+            每人 7 张 → 轮流出同色、同数字或功能牌 → 没牌就摸一张（摸到能出可出可不出）→ <b>先出完获胜</b>。
+          </p>
+        </div>
+        <div class="note">
+          <h4>大屏显示什么</h4>
+          <p>弃牌堆顶、当前颜色、方向、每个人剩余张数；<b>没有任何人的手牌</b>。</p>
+        </div>
+        <div class="note">
+          <h4>注意</h4>
+          <p>本版本没有「UNO！」喊话罚牌，也没有 +2 / +4 叠加和累计计分。</p>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="mock.css" />
+    <title>014 · 传画接龙</title>
+    <style>
+      .chain {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .node {
+        width: 158px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .node .cap {
+        font-size: 10.5px;
+        color: var(--muted);
+        letter-spacing: 0.03em;
+      }
+      .arrow {
+        font-size: 22px;
+        color: #3d4b59;
+        padding-top: 46px;
+      }
+      .dots {
+        display: flex;
+        gap: 6px;
+      }
+      .dots i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.16);
+      }
+      .dots i.on {
+        background: var(--accent);
+        box-shadow: 0 0 10px rgba(62, 224, 143, 0.6);
+      }
+      .swatch {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.16);
+      }
+      .fake-input {
+        height: 38px;
+        border-radius: 11px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.04);
+        display: flex;
+        align-items: center;
+        padding: 0 12px;
+        font-size: 12px;
+        color: #63717f;
+      }
+      .queue {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 8px;
+        margin-top: 2px;
+      }
+      .qchip {
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        padding: 8px 9px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        background: rgba(255, 255, 255, 0.02);
+      }
+      .qchip b {
+        font-size: 11px;
+        font-weight: 700;
+        color: #b8c6d4;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .qchip span {
+        font-size: 9.5px;
+        color: #5d6b79;
+      }
+      .qchip.on {
+        border-color: rgba(62, 224, 143, 0.45);
+        background: rgba(62, 224, 143, 0.08);
+      }
+      .qchip.on b {
+        color: var(--accent);
+      }
+      .qchip.on span {
+        color: var(--accent);
+        opacity: 0.75;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="board">
+      <div class="head">
+        <span class="no">014</span>
+        <h1>传画接龙</h1>
+        <span class="sub">4–8 人 · 6–9 分钟 · 对抗</span>
+        <div class="badges">
+          <span class="badge easy">简单</span>
+          <span class="badge ghost">复用画板</span>
+          <span class="badge ghost">大屏揭晓</span>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="tv">
+          <div class="tv-bezel">
+            <div class="tv-screen">
+              <div class="hud">
+                <span class="pill">房间 8421</span>
+                <span class="pill accent">揭晓中</span>
+                <span class="spacer"></span>
+                <span>第 2 条 / 共 5 条</span>
+                <span class="pill">▶ 自动播放</span>
+              </div>
+
+              <div
+                style="
+                  padding: 18px 26px 0;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 14px;
+                  flex: 1; min-height: 0; overflow: hidden;
+                "
+              >
+                <div class="row">
+                  <div class="avatar lg">🦊</div>
+                  <div class="col" style="gap: 1px">
+                    <div style="font-size: 15px; font-weight: 700">阿哲 的链</div>
+                    <div class="tiny">起点「火锅」→ 终点「消防车」· 跑了 4 手</div>
+                  </div>
+                  <span class="pill danger" style="margin-left: auto">❌ 没回到原点</span>
+                </div>
+
+                <div class="chain">
+                  <div class="node">
+                    <div class="cap">起点 · 阿哲 写的词</div>
+                    <div class="word-card" style="font-size: 24px; font-weight: 800; height: 132px; display: grid; place-items: center">火锅</div>
+                  </div>
+                  <div class="arrow">›</div>
+                  <div class="node">
+                    <div class="cap">小满 · 画</div>
+                    <div class="canvas" style="height: 132px">
+                      <svg viewBox="0 0 158 104" width="158" height="104"><title>小满画的锅</title>
+                        <g
+                          stroke="#1e293b"
+                          stroke-width="3"
+                          fill="none"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M32 58 h94" />
+                          <path d="M40 58 q8 28 39 28 q31 0 39 -28" />
+                          <path d="M56 44 q-2 -10 7 -13" />
+                          <path d="M84 42 q-2 -9 7 -12" />
+                          <path d="M112 46 q-2 -8 6 -11" />
+                          <path d="M26 58 h106" />
+                        </g>
+                      </svg>
+                    </div>
+                  </div>
+                  <div class="arrow">›</div>
+                  <div class="node">
+                    <div class="cap">七喜 · 猜</div>
+                    <div class="word-card" style="font-size: 23px; font-weight: 800; height: 132px; display: grid; place-items: center">烧烤</div>
+                  </div>
+                  <div class="arrow">›</div>
+                  <div class="node">
+                    <div class="cap">大熊 · 画</div>
+                    <div class="canvas" style="height: 132px">
+                      <svg viewBox="0 0 158 104" width="158" height="104"><title>烤串</title>
+                        <g
+                          stroke="#1e293b"
+                          stroke-width="3"
+                          fill="none"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M34 72 L120 30" />
+                          <circle cx="46" cy="66" r="9" />
+                          <path d="M54 60 h10" />
+                          <circle cx="72" cy="55" r="9" />
+                          <path d="M80 49 h10" />
+                          <circle cx="98" cy="44" r="9" />
+                          <path d="M60 84 q10 -6 20 -10" />
+                          <path d="M92 78 q9 -5 18 -10" />
+                        </g>
+                      </svg>
+                    </div>
+                  </div>
+                  <div class="arrow">›</div>
+                  <div class="node">
+                    <div class="cap">阿哲 · 猜</div>
+                    <div
+                      class="word-card"
+                      style="font-size: 23px; font-weight: 800; height: 132px; display: grid; place-items: center; color: #ff9d9d;
+                        border-color: rgba(255, 112, 112, 0.45);
+                        background: rgba(255, 112, 112, 0.1);
+                      "
+                    >
+                      消防车
+                    </div>
+                  </div>
+                </div>
+
+                <div class="queue">
+                  <div class="qchip on"><b>火锅 → 消防车</b><span>正在播</span></div>
+                  <div class="qchip"><b>奶茶 → 奶茶</b><span>✓ 回到原点</span></div>
+                  <div class="qchip"><b>猫 → 猫粮</b><span>✓ 回到原点</span></div>
+                  <div class="qchip"><b>加班 → 火箭</b><span>待播</span></div>
+                  <div class="qchip"><b>榴莲 → 榴莲</b><span>✓ 回到原点</span></div>
+                </div>
+
+                <div class="row" style="gap: 8px; margin-top: 2px">
+                  <div class="avatar sm">🦊</div>
+                  <div class="tiny" style="font-size: 12px; color: #b8c6d4">
+                    阿哲：<span style="color: #e9f0f7">「我写的是火锅，怎么变成消防车了？」</span>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 12px;
+                  padding: 0 26px;
+                  margin-top: auto;
+                  padding-bottom: 14px;
+                "
+              >
+                <div class="dots">
+                  <i class="on"></i><i></i><i></i><i></i><i></i>
+                </div>
+                <span class="tiny">2.5 秒后播放下一条 · 全部播完进入「最搞笑」投票</span>
+                <span class="spacer"></span>
+                <button class="btn big" style="height: 36px; font-size: 12px">下一条 ›</button>
+              </div>
+            </div>
+          </div>
+          <div class="caption">大屏 · 揭晓：把一条链的「事故现场」逐条放出来</div>
+        </div>
+
+        <div class="phones">
+          <div>
+            <div class="phone">
+              <div class="statusbar"><span>21:38</span><span>5G ▮</span></div>
+              <div class="pbody">
+                <div class="row" style="gap: 6px">
+                  <span class="pill">第 3 步 · 画</span>
+                  <span class="spacer"></span>
+                  <span class="pill warn">0:32</span>
+                </div>
+                <div class="tiny">上一手 · 小满 猜的</div>
+                <div class="card flat" style="font-size: 12.5px; line-height: 1.45">
+                  一只在锅里游泳的牛
+                </div>
+                <div class="canvas grow" style="min-height: 0">
+                  <svg viewBox="0 0 226 210" width="100%" height="100%"><title>手机上的画：锅里的牛</title>
+                    <g
+                      stroke="#1e293b"
+                      stroke-width="3.4"
+                      fill="none"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M42 96 h142" />
+                      <path d="M54 96 q10 42 59 42 q49 0 59 -42" />
+                      <path d="M40 96 h146" />
+                      <path d="M84 78 q-3 -16 12 -20" />
+                      <path d="M132 76 q-3 -14 12 -18" />
+                      <path d="M96 118 q10 -14 22 0" />
+                      <path d="M104 118 q4 -9 8 0" />
+                      <path d="M118 104 q2 -8 8 -8" />
+                    </g>
+                  </svg>
+                </div>
+                <div class="row" style="gap: 8px; padding: 2px 2px 0">
+                  <span class="swatch" style="background: #1e293b"></span>
+                  <span class="swatch" style="background: #ef4444"></span>
+                  <span class="swatch" style="background: #f59e0b"></span>
+                  <span class="swatch" style="background: #3ee08f"></span>
+                  <span class="spacer"></span>
+                  <span class="tiny">清空</span>
+                </div>
+                <button class="btn primary block">完成 · 交给下一位</button>
+              </div>
+            </div>
+            <div class="caption">手机 · 画手：只看到上一手的文字</div>
+          </div>
+
+          <div>
+            <div class="phone">
+              <div class="statusbar"><span>21:38</span><span>5G ▮</span></div>
+              <div class="pbody">
+                <div class="row" style="gap: 6px">
+                  <span class="pill">第 4 步 · 猜</span>
+                  <span class="spacer"></span>
+                  <span class="pill warn">0:18</span>
+                </div>
+                <div class="tiny">画手 · 阿哲</div>
+                <div class="canvas grow" style="min-height: 130px">
+                  <svg viewBox="0 0 226 260" width="100%" height="100%"><title>手机上的画：烤串</title>
+                    <g
+                      stroke="#1e293b"
+                      stroke-width="3.4"
+                      fill="none"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M34 74 L150 26" />
+                      <circle cx="52" cy="70" r="12" />
+                      <path d="M64 64 h12" />
+                      <circle cx="86" cy="56" r="12" />
+                      <path d="M98 50 h12" />
+                      <circle cx="120" cy="45" r="12" />
+                      <path d="M70 116 q14 -9 28 -14" />
+                      <path d="M118 108 q13 -8 26 -14" />
+                    </g>
+                  </svg>
+                </div>
+                <div class="fake-input">写下你的猜测…</div>
+                <div class="row" style="gap: 6px">
+                  <span class="tiny">已提交 5 / 6</span>
+                  <span class="spacer"></span>
+                  <span class="tiny">可以改到超时前</span>
+                </div>
+                <button class="btn primary block">提交</button>
+              </div>
+            </div>
+            <div class="caption">手机 · 猜词：只看到上一手的画</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>一局怎么走</h4>
+          <p>
+            每人写一个词 → <b>画 / 猜交替</b>，步数取人数与 5 的较小值 → 大屏逐条揭晓 → 投票选「最搞笑」。
+          </p>
+        </div>
+        <div class="note">
+          <h4>大屏显示什么</h4>
+          <p>步骤阶段只有进度、倒计时和已提交人数；<b>揭晓才放出整条链</b>，一次一条。</p>
+        </div>
+        <div class="note">
+          <h4>手机各自看到</h4>
+          <p>每人只拿到<b>自己当前那一环的上一手</b>，看不到别人的链——跑偏全靠接力。</p>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
+
+
+
+
+

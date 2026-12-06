@@ -533,3 +533,90 @@ interface DrawStroke {
 - UNO：`hand` 只发给参赛者；大屏 `hand=[]`、`playableIds=[]`。
 - 拍颜色：`results[].photo` 只发给大屏；参赛房主和其他玩家拿不到别人的照片。
 - 客户端用 `you.role` 区分大屏布局（`screen` / `spectator`）和玩家布局（`player`）。
+
+## 14. 聚会游戏（party 通道）
+
+新一批游戏（014 / 015 / 016 / 017 / 018 / 019 / 022）不再给每个游戏加一个顶层字段，
+统一放在 `room.state.party` 里，由 `gameId` 区分：
+
+```ts
+party: MostLikelyView |
+  RelayView |
+  UndercoverView |
+  TwoTruthsView |
+  SyncTapView |
+  DefuseView |
+  LockpickView |
+  null;
+```
+
+- 每次全量广播仍然只带当前进行中的游戏；回大厅后 `party` 为 `null`。
+- 视图都带 `phase`、`deadline`（服务端时间戳，配合 `serverTime` 校准）；私密字段按人裁剪。
+- 合作局用 `outcome: { result: "win" | "lose" | "draw"; winnerIds: string[] }`，对抗局用 `winnerIds` 表示获胜玩家。
+
+### 14.1 目录与人数
+
+`GAME_CATALOG` 每条新增 `minPlayers` / `maxPlayers` / `difficulty` / `mode`，
+开局时服务端用 `checkPlayerCount()` 校验，不满足直接返回 `BAD_PHASE`：
+
+| gameId      | 人数 | 上手 | 模式   |
+| ----------- | ---- | ---- | ------ |
+| most-likely | 3–8  | easy | versus |
+| relay       | 4–8  | easy | versus |
+| undercover  | 4–8  | easy | versus |
+| two-truths  | 3–8  | easy | mixed  |
+| sync-tap    | 2–8  | easy | coop   |
+| defuse      | 2–4  | hard | coop   |
+| lockpick    | 2–4  | easy | coop   |
+
+### 14.2 动作
+
+`game.action` 新增以下类型（统一在 zod 里校验，具体语义由对应引擎判断）：
+
+| type     | 字段                                            | 用在                     |
+| -------- | ----------------------------------------------- | ------------------------ |
+| `word`   | `text` 1–12 字                                  | relay 写词               |
+| `guess`  | `text` 1–24 字                                  | 你画我猜 / relay 猜词    |
+| `vote`   | `targetId?: string \| null`、`chainId?: string` | 015 / 016 投人，014 投链 |
+| `next`   | 无                                              | 016 提前结束自己的描述   |
+| `write`  | `lines: [string, string, string]`               | 017 写三句               |
+| `tap`    | 无                                              | 018 按下                 |
+| `cut`    | `wireIndex` 0–8                                 | 019 剪线                 |
+| `press`  | `buttonIndex` 0–8                               | 019 顺序按键             |
+| `dial`   | `value` 0–9                                     | 019 密码锁拨一位         |
+| `submit` | 无                                              | 014 交卷 / 019 提交密码  |
+| `digits` | `digits: number[4]`                             | 022 提交密码             |
+
+### 14.3 各游戏阶段
+
+- **015 谁最可能**：`question`（4s）→ `vote`（20s）→ `reveal`（7s），8 题；匿名投票、不能投自己、可弃权，得票最多 +1（并列都加），8 题后并列加赛最多 2 题。
+- **014 传画接龙**：`write`（60s）→ `step`（画 35s / 猜 20s，步数 = min(人数, 5)）→ `reveal`（每条链 2.5s）→ `vote`（30s）。每人只拿到当前环节的上一手；投票不能投自己作为开头的链。
+- **016 谁是卧底**：`word`（8s）→ `describe`（每人 20s，现场说话）→ `vote`（30s）→ 平票 `runoff`（15s）→ `tally`（6s）。发词不告诉身份；出局即公开身份与词；连续两轮无人出局判卧底胜。
+- **017 两真一假**：`write`（90s）→ 按座位轮流 `vote`（30s）→ `reveal`（6s）。三句随机打乱，猜对 +1，主角每被猜错一人 +1；弃权两头都不算。
+- **018 同一秒**：`countdown`（3s）→ `ready`（随机 1.5–4s）→ `window`（2s）→ `result`（3s）；12 关阈值 300→55ms，3 条命，抢跑/少按/差太多都扣命。
+- **019 合作拆弹**：`playing` 5 分钟；4 个模块（剪线 / 顺序按键 / 密码锁），3 次失误；只有持弹者能操作，`detail` 只发给持弹者。
+- **022 协作开锁**：`playing` 12 分钟；5 关，每人 2 条线索（只发本人），每关 3 次提交，用完作废进下一关。
+
+## 15. 经典狼人杀
+
+`gameId: "werewolf"`，6–12 人；房间上限已提到 12。
+
+- 编号：开局按座位顺序分配 1–N，整局固定；视图里的 `players[].number` 就是这个编号。
+- 角色：`wolf / seer / witch / hunter / guard / villager`；身份、狼人队友、女巫药量、守卫守人记录、预言家验人结果只发给本人（狼人之间共享队友）。
+- 阶段：`night → dawn → hunter（可选）→ lastWords → speech → vote → runoff（可选）→ night …`，结束时 `ended`。
+- 夜间步骤：`guard → wolf → witch → seer`，每步 20 秒；10 人以下没有守卫步骤。
+- 动作：
+
+| type        | 字段                                                | 说明                                             |
+| ----------- | --------------------------------------------------- | ------------------------------------------------ |
+| `guard`     | `targetId: string \| null`                          | 守卫守人；不能连续两晚守同一人                   |
+| `wolf-kill` | `targetId: string \| null`                          | 狼人各自的刀，多票取多数，平票随机，全空刀为空刀 |
+| `witch`     | `action: "save" \| "poison" \| "none"`、`targetId?` | 一晚最多一瓶药；首夜可自救                       |
+| `seer`      | `targetId`                                          | 查验好人 / 狼人                                  |
+| `hunter`    | `targetId: string \| null`                          | 猎人开枪；被毒死不能开枪                         |
+| `vote`      | `targetId: string \| null`                          | 白天投票，可弃权，不能投自己                     |
+| `next`      | 无                                                  | 提前结束自己的遗言 / 发言                        |
+
+- 死亡：天亮只公布编号与昵称，不公布死因；被毒死者没有遗言；同守同救仍然死亡。
+- 胜负：`outcome.winnerIds` 是获胜阵营的全部玩家（含已出局）；好人放逐所有狼，或狼人杀光所有神 / 所有民（屠边）。
+- 结算时 `reveal` 公开所有人的身份。
