@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="mock.css" />
+    <title>016 · 谁是卧底</title>
+    <style>
+      .seat {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 7px;
+        width: 92px;
+      }
+      .seat .nm {
+        font-size: 11.5px;
+        color: #cfdae6;
+      }
+      .seat .st {
+        font-size: 9.5px;
+        color: #5d6b79;
+      }
+      .seat.turn .avatar {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 5px rgba(62, 224, 143, 0.16);
+      }
+      .seat.turn .nm {
+        color: var(--accent);
+        font-weight: 700;
+      }
+      .cand {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 7px 9px;
+        border-radius: 11px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .cand.on {
+        border-color: rgba(62, 224, 143, 0.5);
+        background: rgba(62, 224, 143, 0.08);
+      }
+      .radio {
+        width: 15px;
+        height: 15px;
+        border-radius: 50%;
+        border: 1.5px solid #4b5a68;
+        flex: none;
+      }
+      .cand.on .radio {
+        border-color: var(--accent);
+        background: radial-gradient(circle at center, var(--accent) 45%, transparent 48%);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="board">
+      <div class="head">
+        <span class="no">016</span>
+        <h1>谁是卧底</h1>
+        <span class="sub">4–8 人 · 8–12 分钟 · 推理</span>
+        <div class="badges">
+          <span class="badge easy">简单</span>
+          <span class="badge ghost">隐藏身份</span>
+          <span class="badge ghost">目录占位转正</span>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="tv">
+          <div class="tv-bezel">
+            <div class="tv-screen">
+              <div class="hud">
+                <span class="pill">房间 8421</span>
+                <span class="pill accent">描述中</span>
+                <span class="spacer"></span>
+                <span>第 2 轮</span>
+                <span class="pill">存活 5 / 6</span>
+              </div>
+
+              <div
+                style="
+                  flex: 1;
+                  min-height: 0;
+                  display: flex;
+                  flex-direction: column;
+                  justify-content: center;
+                  gap: 30px;
+                  padding: 10px 40px 24px;
+                "
+              >
+                <div class="row" style="justify-content: center; gap: 14px">
+                  <div class="seat turn">
+                    <div class="avatar lg">🦊</div>
+                    <span class="nm">小满</span>
+                    <span class="st" style="color: var(--accent)">正在描述</span>
+                  </div>
+                  <div class="seat">
+                    <div class="avatar lg">🐼</div>
+                    <span class="nm">阿哲</span>
+                    <span class="st">等待</span>
+                  </div>
+                  <div class="seat">
+                    <div class="avatar lg">🐸</div>
+                    <span class="nm">七喜</span>
+                    <span class="st">等待</span>
+                  </div>
+                  <div class="seat">
+                    <div class="avatar lg off">🐯</div>
+                    <span class="nm" style="opacity: 0.5">大熊</span>
+                    <span class="st">已出局 · 平民</span>
+                  </div>
+                  <div class="seat">
+                    <div class="avatar lg">🦉</div>
+                    <span class="nm">阿宁</span>
+                    <span class="st">等待</span>
+                  </div>
+                  <div class="seat">
+                    <div class="avatar lg">🐳</div>
+                    <span class="nm">可乐</span>
+                    <span class="st">等待</span>
+                  </div>
+                </div>
+
+                <div class="row" style="justify-content: center; gap: 18px">
+                  <div class="timer glow" style="font-size: 40px">0:14</div>
+                  <div class="col" style="gap: 3px">
+                    <div style="font-size: 14px; font-weight: 700">小满 正在描述</div>
+                    <div class="tiny">不用打字：现场说，手机只负责计时和轮转</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display: flex; align-items: center; gap: 10px; padding: 0 26px 14px">
+                <span class="pill danger">大熊 被投出 · 平民</span>
+                <span class="tiny">下一位从出局者右边开始</span>
+                <span class="spacer"></span>
+                <span class="tiny">投票 30 秒 · 平票进加投</span>
+              </div>
+            </div>
+          </div>
+          <div class="caption">大屏 · 描述轮：只看谁在说、还剩几秒，从不显示词</div>
+        </div>
+
+        <div class="phones">
+          <div>
+            <div class="phone">
+              <div class="statusbar"><span>21:43</span><span>5G ▮</span></div>
+              <div class="pbody">
+                <div class="row" style="gap: 6px">
+                  <span class="pill accent">轮到你</span>
+                  <span class="spacer"></span>
+                  <span class="pill warn">0:14</span>
+                </div>
+                <div class="tiny">你的词 · 不要给别人看</div>
+                <div
+                  class="card center"
+                  style="flex: 1; min-height: 0; background: #14212c; border-color: rgba(62, 224, 143, 0.3)"
+                >
+                  <div class="center" style="gap: 12px">
+                    <div style="font-size: 48px; font-weight: 800; letter-spacing: 2px">豆浆</div>
+                    <div class="tiny">按住可放大 · 松手收起</div>
+                  </div>
+                </div>
+                <div class="tiny" style="text-align: center; line-height: 1.5">
+                  你不知道自己是不是卧底<br />描述得含糊一点，先活过这一轮
+                </div>
+                <button class="btn primary block">说完了 · 下一位</button>
+              </div>
+            </div>
+            <div class="caption">手机 · 发言者：只有自己的词，没有身份</div>
+          </div>
+
+          <div>
+            <div class="phone">
+              <div class="statusbar"><span>21:43</span><span>5G ▮</span></div>
+              <div class="pbody">
+                <div class="row" style="gap: 6px">
+                  <span class="pill">投票</span>
+                  <span class="spacer"></span>
+                  <span class="pill warn">0:18</span>
+                </div>
+                <div class="tiny">投出最可疑的人 · 同时揭晓，不能跟票</div>
+                <div class="col" style="gap: 7px; margin-top: 2px">
+                  <div class="cand on">
+                    <div class="avatar sm">🐼</div>
+                    <span class="grow" style="font-size: 12.5px">阿哲</span>
+                    <span class="radio"></span>
+                  </div>
+                  <div class="cand">
+                    <div class="avatar sm">🐸</div>
+                    <span class="grow" style="font-size: 12.5px">七喜</span>
+                    <span class="radio"></span>
+                  </div>
+                  <div class="cand">
+                    <div class="avatar sm">🦉</div>
+                    <span class="grow" style="font-size: 12.5px">阿宁</span>
+                    <span class="radio"></span>
+                  </div>
+                  <div class="cand">
+                    <div class="avatar sm">🐳</div>
+                    <span class="grow" style="font-size: 12.5px">可乐</span>
+                    <span class="radio"></span>
+                  </div>
+                  <div class="cand" style="opacity: 0.6">
+                    <div class="avatar sm">🚫</div>
+                    <span class="grow" style="font-size: 12.5px">弃权</span>
+                    <span class="radio"></span>
+                  </div>
+                </div>
+                <div style="margin-top:auto"></div>
+                <div class="tiny" style="text-align: center">已投 4 / 5 · 全员投完提前揭晓</div>
+                <button class="btn primary block">提交投票</button>
+              </div>
+            </div>
+            <div class="caption">手机 · 投票：同时提交，避免跟票</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>一局怎么走</h4>
+          <p>
+            发词 8 秒 → 按座位<b>轮流描述</b>（每人 20 秒，现场说话）→ 30 秒投票 → 最高票出局并公开身份。
+          </p>
+        </div>
+        <div class="note">
+          <h4>大屏显示什么</h4>
+          <p>存活头像、当前发言人、票型、出局结果；<b>从不显示任何人的词</b>。</p>
+        </div>
+        <div class="note">
+          <h4>关键设计</h4>
+          <p>
+            卧底<b>自己也不知道</b>身份；平票进 15 秒加投，连续两轮空票判卧底胜，避免无限拖。
+          </p>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
+

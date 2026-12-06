@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="mock.css" />
+    <title>017 · 两真一假</title>
+    <style>
+      .opt {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 11px 14px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .opt .letter {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 800;
+        background: rgba(255, 255, 255, 0.07);
+        color: #9fb0c1;
+        flex: none;
+      }
+      .opt .txt {
+        font-size: 15px;
+        line-height: 1.4;
+        color: #e2ebf4;
+      }
+      .opt.picked {
+        border-color: rgba(62, 224, 143, 0.55);
+        background: rgba(62, 224, 143, 0.09);
+      }
+      .opt.picked .letter {
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="board">
+      <div class="head">
+        <span class="no">017</span>
+        <h1>两真一假</h1>
+        <span class="sub">3–8 人 · 8 分钟 · 混合</span>
+        <div class="badges">
+          <span class="badge easy">简单</span>
+          <span class="badge ghost">玩家生成内容</span>
+          <span class="badge ghost">破冰</span>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="tv">
+          <div class="tv-bezel">
+            <div class="tv-screen">
+              <div class="hud">
+                <span class="pill">房间 8421</span>
+                <span class="pill accent">投票中</span>
+                <span class="spacer"></span>
+                <span>第 3 位 / 共 6 位</span>
+                <span class="pill">已投 4 / 5</span>
+              </div>
+
+              <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 16px 30px 18px">
+                <div class="row" style="gap: 12px">
+                  <div class="avatar lg">🐼</div>
+                  <div class="col" style="gap: 2px">
+                    <div style="font-size: 20px; font-weight: 800">阿哲 的两真一假</div>
+                    <div class="tiny">三句里有一句是假的，猜中 +1</div>
+                  </div>
+                  <span class="pill warn" style="margin-left: auto">0:23</span>
+                </div>
+
+                <div class="col" style="gap: 9px; justify-content: center; flex: 1">
+                  <div class="opt">
+                    <span class="letter">A</span>
+                    <span class="txt">我养过一只会自己开门的猫</span>
+                  </div>
+                  <div class="opt">
+                    <span class="letter">B</span>
+                    <span class="txt">我去过 12 个国家</span>
+                  </div>
+                  <div class="opt">
+                    <span class="letter">C</span>
+                    <span class="txt">我吃过炸蟑螂，还挺香</span>
+                  </div>
+                </div>
+
+                <div class="row" style="gap: 10px">
+                  <span class="pill">提交后统一揭晓</span>
+                  <span class="tiny">揭晓前不显示谁投了哪个，避免跟票</span>
+                  <span class="spacer"></span>
+                  <span class="tiny">猜对 +1 · 骗到一人 +1</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="caption">大屏 · 轮到你时，三句话被随机打乱后放出来</div>
+        </div>
+
+        <div class="phones">
+          <div>
+            <div class="phone">
+              <div class="statusbar"><span>21:46</span><span>5G ▮</span></div>
+              <div class="pbody">
+                <div class="row" style="gap: 6px">
+                  <span class="pill">第 3 位 · 阿哲</span>
+                  <span class="spacer"></span>
+                  <span class="pill warn">0:23</span>
+                </div>
+                <div class="tiny">选出你觉得是假的那句</div>
+
+                <div class="col" style="gap: 8px; margin-top: 4px">
+                  <div class="opt" style="padding: 12px; align-items: flex-start">
+                    <span class="letter">A</span>
+                    <span class="txt" style="font-size: 13px">我养过一只会自己开门的猫</span>
+                  </div>
+                  <div class="opt picked" style="padding: 12px; align-items: flex-start">
+                    <span class="letter">B</span>
+                    <span class="txt" style="font-size: 13px">我去过 12 个国家</span>
+                  </div>
+                  <div class="opt" style="padding: 12px; align-items: flex-start">
+                    <span class="letter">C</span>
+                    <span class="txt" style="font-size: 13px">我吃过炸蟑螂，还挺香</span>
+                  </div>
+                </div>
+
+                <div style="margin-top: auto"></div>
+                <div class="tiny" style="text-align: center">已选 B · 提交后不可改</div>
+                <button class="btn primary block">提交</button>
+              </div>
+            </div>
+            <div class="caption">手机 · 三选一，点一下就好</div>
+          </div>
+
+          <div>
+            <div class="phone">
+              <div class="statusbar"><span>21:46</span><span>5G ▮</span></div>
+              <div class="pbody">
+                <div class="row" style="gap: 6px">
+                  <span class="pill accent">你是主角</span>
+                  <span class="spacer"></span>
+                  <span class="pill">已投 4 / 5</span>
+                </div>
+                <div class="tiny">他们正在猜你哪句是假的</div>
+                <div class="col" style="gap: 7px; margin-top: 4px">
+                  <div class="card flat" style="font-size: 12.5px; line-height: 1.4; padding: 10px 11px">
+                    我养过一只会自己开门的猫
+                  </div>
+                  <div class="card flat" style="font-size: 12.5px; line-height: 1.4; padding: 10px 11px">
+                    我去过 12 个国家
+                  </div>
+                  <div
+                    class="card flat"
+                    style="
+                      font-size: 12.5px;
+                      line-height: 1.4;
+                      padding: 10px 11px;
+                      color: #ff9d9d;
+                      border-color: rgba(255, 112, 112, 0.35);
+                    "
+                  >
+                    我吃过炸蟑螂，还挺香
+                  </div>
+                </div>
+                <div class="tiny" style="line-height: 1.55; margin-top: 2px">
+                  红框只有你自己看得到：这是你标的那句假话。别人手机上三句长得一模一样。
+                </div>
+                <div style="margin-top: auto"></div>
+                <div class="card flat center" style="padding: 10px">
+                  <div class="col" style="gap: 2px; align-items: center">
+                    <span class="tiny">当前得分</span>
+                    <b style="font-size: 22px">3</b>
+                    <span class="tiny">被猜错 3 次 · 骗到 3 分</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="caption">手机 · 主角视角：知道哪句是假，但不能改</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>一局怎么走</h4>
+          <p>
+            90 秒写作 → 按座位<b>轮流当主角</b>，三句打乱后 30 秒投票 → 揭晓假话与票型 → 下一位。
+          </p>
+        </div>
+        <div class="note">
+          <h4>大屏显示什么</h4>
+          <p>主角头像、三句话、倒计时；揭晓时标出假话与每句得票，<b>不显示谁投了哪句</b>。</p>
+        </div>
+        <div class="note">
+          <h4>计分</h4>
+          <p>猜对的人 +1；主角每被一个人猜错 +1。全员猜对时主角 0 分，鼓励「骗人」而不是「自曝」。</p>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

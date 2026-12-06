@@ -30,33 +30,37 @@
 
 ## 2. 消息一览
 
-| type            | 方向      | data                                                                          | 说明                                        |
-| --------------- | --------- | ----------------------------------------------------------------------------- | ------------------------------------------- |
-| `welcome`       | S→C       | `{clientId, protocol, serverTime}`                                            | 连接建立后立即下发                          |
-| `room.create`   | C→S       | `{name, role, gameId?, avatar?}`                                              | 创建房间，可带上大厅里选好的游戏与本机头像  |
-| `room.created`  | S→C       | `{room, token}`                                                               | 仅创建者收到；`token` 用于重连              |
-| `room.join`     | C→S       | `{code, name, role, token?, avatar?}`                                         | 加入；带 `token` 即重连                     |
-| `room.state`    | S→C       | `{room, you, version, token, gameId, settings, game, uno, color, serverTime}` | 全量状态，任何变更后广播                    |
-| `room.left`     | S→C       | `{playerId, reason}`                                                          | 玩家离开                                    |
-| `player.ready`  | C→S       | `{ready}`                                                                     | 准备/取消                                   |
-| `player.update` | C→S       | `{name?, avatar?}`                                                            | 修改用户资料，随后广播                      |
-| `chat.send`     | C→S       | `{text}`                                                                      | 文本 ≤ 200 字                               |
-| `chat.message`  | S→C       | `{from, name, text, ts}`                                                      |                                             |
-| `game.select`   | C→S       | `{gameId}`                                                                    | 仅房主，仅大厅阶段                          |
-| `game.settings` | C→S       | `{settings}`                                                                  | 仅房主、仅大厅；目标分 3–20，回合 15–180 秒 |
-| `game.start`    | C→S       | `{}`                                                                          | 仅房主；至少 2 名已准备的手机玩家           |
-| `game.action`   | C→S       | `{action}`                                                                    | 见第 7 节                                   |
-| `game.back`     | C→S       | `{}`                                                                          | 仅房主；结束本局回大厅                      |
-| `ping` / `pong` | C→S / S→C | `{t}` / `{t, serverTime}`                                                     | 心跳，5 秒一次                              |
-| `ack`           | S→C       | `{id}`                                                                        | 确认收到某条客户端消息                      |
-| `error`         | S→C       | `{code, message, fatal}`                                                      | `fatal=true` 表示随后断开                   |
+| type             | 方向      | data                                                                          | 说明                                           |
+| ---------------- | --------- | ----------------------------------------------------------------------------- | ---------------------------------------------- |
+| `welcome`        | S→C       | `{clientId, protocol, serverTime}`                                            | 连接建立后立即下发                             |
+| `room.create`    | C→S       | `{name, role, gameId?, avatar?}`                                              | 创建房间，可带上大厅里选好的游戏与本机头像     |
+| `room.created`   | S→C       | `{room, token}`                                                               | 仅创建者收到；`token` 用于重连                 |
+| `room.join`      | C→S       | `{code, name, role, token?, avatar?, seat?, ready?}`                          | 加入；带 `token` 即重连；入座页可带期望座位    |
+| `room.state`     | S→C       | `{room, you, version, token, gameId, settings, game, uno, color, serverTime}` | 全量状态，任何变更后广播                       |
+| `room.left`      | S→C       | `{playerId, reason}`                                                          | 玩家离开                                       |
+| `player.ready`   | C→S       | `{ready}`                                                                     | 准备/取消                                      |
+| `player.move`    | C→S       | `{x, z, facing?}`                                                             | 大厅像素房位置；仅 lobby，约 20 次/秒节流      |
+| `player.moved`   | S→C       | `{playerId, x, z, facing}`                                                    | 位置广播；不改 version，不触发全量状态         |
+| `player.update`  | C→S       | `{name?, avatar?}`                                                            | 修改用户资料，随后广播                         |
+| `player.kick`    | C→S       | `{playerId}`                                                                  | 仅房主、仅大厅；移出玩家/大屏并使其 token 失效 |
+| `room.hostplays` | C→S       | `{enabled}`                                                                   | 仅房主、仅大厅；切换房主是否参赛               |
+| `chat.send`      | C→S       | `{text}`                                                                      | 文本 ≤ 200 字；大厅与对局中都可发              |
+| `chat.message`   | S→C       | `{from, name, text, ts}`                                                      |                                                |
+| `game.select`    | C→S       | `{gameId}`                                                                    | 仅房主，仅大厅阶段                             |
+| `game.settings`  | C→S       | `{settings}`                                                                  | 仅房主、仅大厅；目标分 3–20，回合 15–180 秒    |
+| `game.start`     | C→S       | `{}`                                                                          | 仅房主；至少 2 名已准备的参赛者                |
+| `game.action`    | C→S       | `{action}`                                                                    | 见第 7 节                                      |
+| `game.back`      | C→S       | `{}`                                                                          | 仅房主；结束本局回大厅                         |
+| `ping` / `pong`  | C→S / S→C | `{t}` / `{t, serverTime}`                                                     | 心跳，5 秒一次                                 |
+| `ack`            | S→C       | `{id}`                                                                        | 确认收到某条客户端消息                         |
+| `error`          | S→C       | `{code, message, fatal}`                                                      | `fatal=true` 表示随后断开                      |
 
 ---
 
 ## 3. 数据结构
 
 ```ts
-type Role = "screen" | "player" | "spectator";
+type Role = "screen" | "player" | "spectator"; // screen: 未参赛房主大屏；spectator: 独立观战大屏
 type Phase = "lobby" | "playing" | "ended";
 
 interface Player {
@@ -69,6 +73,9 @@ interface Player {
   connected: boolean;
   joinedAt: number;
   latencyMs?: number; // 由心跳估算
+  x?: number; // 大厅像素房里的位置；没走动过时为空
+  z?: number;
+  facing?: number; // 朝向弧度，归一化到 [-π, π]
 }
 
 interface Avatar {
@@ -82,7 +89,8 @@ interface Room {
   phase: Phase;
   players: Player[];
   createdAt: number;
-  maxPlayers: number; // 默认 8
+  maxPlayers: number; // 默认 8，只限制参赛者
+  hostPlays: boolean; // 房主是否也参赛；false 时房主页面就是大屏
 }
 
 interface RoomState {
@@ -122,21 +130,82 @@ interface YiyuSettings {
 - 客户端重连策略：1s / 2s / 4s / 8s / 15s 上限，最多 10 次；成功后立刻 `ping` 校准延迟。
 - `version` 跳跃（收到 > 本地 + 1）：说明丢帧，发 `state.resync` 取全量。M0 本来就是全量，可先用「每次覆盖」简化。
 
+观战大屏用 `role: "spectator"` 加入同一房间：
+
+- 不占 `maxPlayers` 名参赛者容量，不进入参赛名单，不需要 `ready`，不能执行游戏动作。
+- 可以在 `lobby` / `playing` / `ended` 任意阶段加入；断线保留 90 秒，可凭 token 重连。
+- 网页路由为 `/s/:code`；普通玩家加入仍是 `/j/:code`。
+
+### 4.1 入座预览
+
+`/j/:code` 先加载只读房态，不建立 WebSocket、不占房间成员：
+
+```http
+GET /api/rooms/:code
+```
+
+```ts
+interface RoomSeatView {
+  seat: number; // 下标即座位号
+  role: Role;
+  name: string;
+  avatar: Avatar;
+  connected: boolean;
+}
+
+interface RoomPreview {
+  code: string;
+  phase: Phase;
+  maxPlayers: number;
+  hostPlays: boolean;
+  hostSeat: number; // -1 表示房主暂时不在桌上
+  host: { name: string; avatar: Avatar };
+  gameId: string | null;
+  seats: (RoomSeatView | null)[]; // 长度 = maxPlayers，空位为 null
+}
+```
+
+- 只返回昵称、头像、角色、在线状态；不返回玩家 id、token、准备状态、手牌、词语、照片。
+- 玩家走到空椅后发 `room.join { code, name, role: "player", avatar, seat, ready: true }`。
+- `seat` 是期望座位；服务端在空闲时采用，被占时从该座位顺时针找最近空位。
+- `ready` 只对 `role: "player"` 生效，加入和准备原子完成；重连不改变原座位与准备状态。
+- 观战大屏不占桌面座位；未参赛房主仍占一个参赛名额（`role: "screen"`），但画面里站在大屏旁；房主参赛后变成 `player` 坐椅子。
+- 房间不存在返回 404；预览接口按 IP 限流，超过返回 429。房间发现关闭时仍可按房间码预览。
+
+### 4.2 大厅位置
+
+大厅像素房里的走动通过两条轻量消息同步，不进入游戏规则：
+
+```jsonc
+// C→S，仅 lobby、非 spectator；x/z 用房间坐标
+{ "v": 1, "type": "player.move", "data": { "x": 1.25, "z": 2.5, "facing": 0.75 } }
+
+// S→C，房间内广播；不改变 room.state 的 version
+{ "v": 1, "type": "player.moved", "data": { "playerId": "p-xxxx", "x": 1.25, "z": 2.5, "facing": 0.75 } }
+```
+
+- 服务端把位置夹紧到约 `[-5.2, 5.2] × [-4.2, 4.2]`，每连接约 20 次/秒节流。
+- `facing` 是朝向弧度；客户端发送前归一化，服务端也会归一化到 `[-π, π]`，不会因为绕圈累积而报错。
+- 位置存在 `Player.x/z/facing` 上，重连时随 `room.state` 带回；客户端不需要重走一遍。
+- 游戏开始后忽略 `player.move`；回到大厅后继续使用最后位置。
+- 观战大屏不参与大厅位置同步；客户端用自己的座位/准备状态给默认站位。
+
 ---
 
 ## 5. 错误码
 
-| code             | 含义                 | fatal |
-| ---------------- | -------------------- | ----- |
-| `PROTOCOL_ERROR` | 帧格式错误 / 超长    | ✅    |
-| `ROOM_NOT_FOUND` | 房间码不存在或已结束 | ❌    |
-| `ROOM_FULL`      | 人数已达上限         | ❌    |
-| `NAME_TAKEN`     | 昵称重复             | ❌    |
-| `BAD_TOKEN`      | 重连 token 无效      | ❌    |
-| `NOT_HOST`       | 非房主执行房主操作   | ❌    |
-| `BAD_PHASE`      | 当前阶段不允许该操作 | ❌    |
-| `RATE_LIMITED`   | 频率超限             | ❌    |
-| `INTERNAL`       | 服务端异常           | ✅    |
+| code             | 含义                              | fatal    |
+| ---------------- | --------------------------------- | -------- |
+| `PROTOCOL_ERROR` | JSON/字段校验失败、帧超长；会断开 | ✅       |
+| `ROOM_NOT_FOUND` | 房间码不存在或已结束              | ❌       |
+| `ROOM_FULL`      | 人数已达上限                      | ❌       |
+| `NAME_TAKEN`     | 昵称重复                          | ❌       |
+| `BAD_TOKEN`      | 重连 token 无效                   | ❌       |
+| `NOT_HOST`       | 非房主执行房主操作                | ❌       |
+| `BAD_PHASE`      | 当前阶段不允许该操作              | ❌       |
+| `RATE_LIMITED`   | 频率超限                          | ❌       |
+| `KICKED`         | 被房主移出房间                    | 随后断开 |
+| `INTERNAL`       | 服务端异常                        | ✅       |
 
 ---
 
@@ -262,15 +331,17 @@ interface YiyuEvent {
 
 ## 9. HTTP 接口（与 WebSocket 同源）
 
-| 方法 | 路径            | 返回                                       | 说明                                 |
-| ---- | --------------- | ------------------------------------------ | ------------------------------------ |
-| GET  | `/api/health`   | `{ok, app, version, port, rooms, buildId}` | 健康检查；`buildId` 用于识别过期页面 |
-| GET  | `/api/networks` | `{port, urls: [{ip, iface, kind}]}`        | 生成二维码可用的局域网地址           |
-| GET  | `/api/rooms`    | `{rooms: RoomSummary[]}`                   | 大厅房间列表                         |
-| GET  | `/api/qr?text=` | `image/svg+xml`                            | 生成二维码，只接受 http(s) 文本      |
+| 方法 | 路径               | 返回                                       | 说明                                     |
+| ---- | ------------------ | ------------------------------------------ | ---------------------------------------- |
+| GET  | `/api/health`      | `{ok, app, version, port, rooms, buildId}` | 健康检查；`buildId` 用于识别过期页面     |
+| GET  | `/api/networks`    | `{port, urls: [{ip, iface, kind}]}`        | 生成二维码可用的局域网地址               |
+| GET  | `/api/rooms`       | `{rooms: RoomSummary[]}`                   | 大厅房间列表                             |
+| GET  | `/api/rooms/:code` | `RoomPreview`                              | 入座页只读房态；404 房间不存在，429 限流 |
+| GET  | `/api/qr?text=`    | `image/svg+xml`                            | 生成二维码，只接受 http(s) 文本          |
 
 `RoomSummary` 只含公开信息：房间码、房主名、游戏、人数、阶段，不含玩家 token。
 `/api/rooms` 由客户端每 3 秒轮询一次，用来刷新大厅列表。
+`/api/rooms/:code` 由 `/j/:code` 每 2 秒轮询一次；不改变房间状态，也不在大厅列表里额外暴露房间。
 
 ---
 
@@ -370,15 +441,22 @@ interface DrawView {
   gameId: "draw";
   phase: "draw" | "reveal" | "ended";
   round: number;
-  totalRounds: number; // = 参赛人数 × 每人轮数
+  totalRounds: number; // = 在线参赛人数 × 每人轮数
   drawerId: string;
   drawerName: string;
   deadline: number;
   word?: string; // 作画时只给画手；揭晓后所有人可见
   scores: { id; name; avatar; score; timeMs; connected; isDrawer }[];
   strokes: DrawStroke[]; // 发给所有人，用于首次进入 / 重连重绘
-  guesses: { name; text; ok }[]; // 最近 8 条猜词，所有人可见
-  result?: { word; guesserName?; points? };
+  guesses: { name; text; ok; points? }[]; // 最近 8 条猜词，答对带本轮得分
+  guesserCount: number; // 本轮需要猜对的总人数（画手以外）
+  correctGuessers: { playerId; name; points }[]; // 本轮已猜对，按顺序
+  result?: {
+    word: string;
+    guessers: { playerId; name; points }[];
+    allCorrect: boolean;
+    drawerPoints: number;
+  };
   lastEvent: { id; text } | null;
 }
 
@@ -403,13 +481,142 @@ interface DrawStroke {
 - 服务端把笔迹以 `draw.delta` / `draw.clear` 广播给房间内所有人，大屏和猜词手机都能实时看到。
 - 首次进入或重连时通过 `room.state.draw.strokes` 全量重绘。
 - 每次 `guess`（对错都算）都会广播新的 `room.state`，`draw.guesses` 里能看到所有人的猜测。
-- 猜对：猜的人得 `10 + 剩余秒数/10`（最多 +8）、画手 +5，立即进入揭晓；大屏在作画阶段拿不到 `word`。
-- 同分时按 `scores[].timeMs` 从小到大排名；房主可在结束后直接发 `game.start` 重开，无需重新准备。
+- 同一轮允许多人猜对，首个猜对不会结束本轮。按猜对顺序得分：第 1 位 5 分、第 2 位 3 分、第 3 位及以后 1 分；同一玩家重复猜对不重复得分。
+- 本轮在所有猜词者都猜对或倒计时结束时进入揭晓（4.5 秒）。
+- 画手本轮每有 1 名猜词者猜对 +1；如果所有猜词者都猜对，画手本轮 0 分。
+- 猜对者累计用时记「本轮开始到答对」，未猜对者与画手记整轮时长；同分时按 `scores[].timeMs` 从小到大排名。
+- 开局时只把在线玩家纳入本局，离线玩家不占轮次；房主可在结束后直接发 `game.start` 重开，无需重新准备。
+- 大屏在作画阶段拿不到 `word`。
 
 规则设置（`game.settings`，仅大厅阶段、仅房主）：
 
 ```jsonc
-{ "draw": { "roundsPerPlayer": 2, "roundSeconds": 80 } }
+{
+  "draw": {
+    "roundsPerPlayer": 2,
+    "roundSeconds": 80,
+    "customWords": ["打工人", "早八", "摸鱼"]
+  }
+}
 ```
 
-`room.state.drawSettings` 会同步给所有人。
+- `customWords` 追加到内置词库，不替换；单个词 1–20 字，最多 200 个，服务端会去重。
+- `room.state.drawSettings` 会同步给所有人，下一局生效。
+
+---
+
+## 13. 房主参赛与观战大屏
+
+### 13.1 切换房主模式
+
+```jsonc
+// C→S，仅房主、仅 lobby
+{ "v": 1, "type": "room.hostplays", "data": { "enabled": true } }
+```
+
+- `enabled=true`：房主 `role` 变为 `player`，自动 `ready=true`，进入参赛名单；`room.hostPlays=true`。
+- `enabled=false`：房主 `role` 变回 `screen`，`ready=false`，退出参赛名单；`room.hostPlays=false`。
+- 房主始终是 `hostId`，开始、改规则、踢人、结束本局等控制仍在房主设备上。
+- 独立大屏只是 `spectator`，没有任何房主控制。
+
+### 13.2 参赛者与观战者
+
+- 参赛者 = `role === "player"` 的玩家；房主参赛时包含房主。
+- `game.start` 要求至少 2 名在线参赛者且都已 `ready`；大屏不需要准备，也不计数。
+- 观战者 = `role === "spectator"`（独立大屏）或未参赛的房主 `role === "screen"`。
+- 房间列表人数只统计参赛者；观战大屏不占容量。
+
+### 13.3 观战视图裁剪
+
+- 一愚惊人：`word` 发给大屏（`screen` / `spectator`）和当前描述者；参赛房主不是描述者时拿不到。
+- 你画我猜：`word` 只发给当前画手，大屏与猜词者都拿不到。
+- UNO：`hand` 只发给参赛者；大屏 `hand=[]`、`playableIds=[]`。
+- 拍颜色：`results[].photo` 只发给大屏；参赛房主和其他玩家拿不到别人的照片。
+- 客户端用 `you.role` 区分大屏布局（`screen` / `spectator`）和玩家布局（`player`）。
+
+## 14. 聚会游戏（party 通道）
+
+新一批游戏（014 / 015 / 016 / 017 / 018 / 019 / 022）不再给每个游戏加一个顶层字段，
+统一放在 `room.state.party` 里，由 `gameId` 区分：
+
+```ts
+party: MostLikelyView |
+  RelayView |
+  UndercoverView |
+  TwoTruthsView |
+  SyncTapView |
+  DefuseView |
+  LockpickView |
+  null;
+```
+
+- 每次全量广播仍然只带当前进行中的游戏；回大厅后 `party` 为 `null`。
+- 视图都带 `phase`、`deadline`（服务端时间戳，配合 `serverTime` 校准）；私密字段按人裁剪。
+- 合作局用 `outcome: { result: "win" | "lose" | "draw"; winnerIds: string[] }`，对抗局用 `winnerIds` 表示获胜玩家。
+
+### 14.1 目录与人数
+
+`GAME_CATALOG` 每条新增 `minPlayers` / `maxPlayers` / `difficulty` / `mode`，
+开局时服务端用 `checkPlayerCount()` 校验，不满足直接返回 `BAD_PHASE`：
+
+| gameId      | 人数 | 上手 | 模式   |
+| ----------- | ---- | ---- | ------ |
+| most-likely | 3–8  | easy | versus |
+| relay       | 4–8  | easy | versus |
+| undercover  | 4–8  | easy | versus |
+| two-truths  | 3–8  | easy | mixed  |
+| sync-tap    | 2–8  | easy | coop   |
+| defuse      | 2–4  | hard | coop   |
+| lockpick    | 2–4  | easy | coop   |
+
+### 14.2 动作
+
+`game.action` 新增以下类型（统一在 zod 里校验，具体语义由对应引擎判断）：
+
+| type     | 字段                                            | 用在                     |
+| -------- | ----------------------------------------------- | ------------------------ |
+| `word`   | `text` 1–12 字                                  | relay 写词               |
+| `guess`  | `text` 1–24 字                                  | 你画我猜 / relay 猜词    |
+| `vote`   | `targetId?: string \| null`、`chainId?: string` | 015 / 016 投人，014 投链 |
+| `next`   | 无                                              | 016 提前结束自己的描述   |
+| `write`  | `lines: [string, string, string]`               | 017 写三句               |
+| `tap`    | 无                                              | 018 按下                 |
+| `cut`    | `wireIndex` 0–8                                 | 019 剪线                 |
+| `press`  | `buttonIndex` 0–8                               | 019 顺序按键             |
+| `dial`   | `value` 0–9                                     | 019 密码锁拨一位         |
+| `submit` | 无                                              | 014 交卷 / 019 提交密码  |
+| `digits` | `digits: number[4]`                             | 022 提交密码             |
+
+### 14.3 各游戏阶段
+
+- **015 谁最可能**：`question`（4s）→ `vote`（20s）→ `reveal`（7s），8 题；匿名投票、不能投自己、可弃权，得票最多 +1（并列都加），8 题后并列加赛最多 2 题。
+- **014 传画接龙**：`write`（60s）→ `step`（画 35s / 猜 20s，步数 = min(人数, 5)）→ `reveal`（每条链 2.5s）→ `vote`（30s）。每人只拿到当前环节的上一手；投票不能投自己作为开头的链。
+- **016 谁是卧底**：`word`（8s）→ `describe`（每人 20s，现场说话）→ `vote`（30s）→ 平票 `runoff`（15s）→ `tally`（6s）。发词不告诉身份；出局即公开身份与词；连续两轮无人出局判卧底胜。
+- **017 两真一假**：`write`（90s）→ 按座位轮流 `vote`（30s）→ `reveal`（6s）。三句随机打乱，猜对 +1，主角每被猜错一人 +1；弃权两头都不算。
+- **018 同一秒**：`countdown`（3s）→ `ready`（随机 1.5–4s）→ `window`（2s）→ `result`（3s）；12 关阈值 300→55ms，3 条命，抢跑/少按/差太多都扣命。
+- **019 合作拆弹**：`playing` 5 分钟；4 个模块（剪线 / 顺序按键 / 密码锁），3 次失误；只有持弹者能操作，`detail` 只发给持弹者。
+- **022 协作开锁**：`playing` 12 分钟；5 关，每人 2 条线索（只发本人），每关 3 次提交，用完作废进下一关。
+
+## 15. 经典狼人杀
+
+`gameId: "werewolf"`，6–12 人；房间上限已提到 12。
+
+- 编号：开局按座位顺序分配 1–N，整局固定；视图里的 `players[].number` 就是这个编号。
+- 角色：`wolf / seer / witch / hunter / guard / villager`；身份、狼人队友、女巫药量、守卫守人记录、预言家验人结果只发给本人（狼人之间共享队友）。
+- 阶段：`night → dawn → hunter（可选）→ lastWords → speech → vote → runoff（可选）→ night …`，结束时 `ended`。
+- 夜间步骤：`guard → wolf → witch → seer`，每步 20 秒；10 人以下没有守卫步骤。
+- 动作：
+
+| type        | 字段                                                | 说明                                             |
+| ----------- | --------------------------------------------------- | ------------------------------------------------ |
+| `guard`     | `targetId: string \| null`                          | 守卫守人；不能连续两晚守同一人                   |
+| `wolf-kill` | `targetId: string \| null`                          | 狼人各自的刀，多票取多数，平票随机，全空刀为空刀 |
+| `witch`     | `action: "save" \| "poison" \| "none"`、`targetId?` | 一晚最多一瓶药；首夜可自救                       |
+| `seer`      | `targetId`                                          | 查验好人 / 狼人                                  |
+| `hunter`    | `targetId: string \| null`                          | 猎人开枪；被毒死不能开枪                         |
+| `vote`      | `targetId: string \| null`                          | 白天投票，可弃权，不能投自己                     |
+| `next`      | 无                                                  | 提前结束自己的遗言 / 发言                        |
+
+- 死亡：天亮只公布编号与昵称，不公布死因；被毒死者没有遗言；同守同救仍然死亡。
+- 胜负：`outcome.winnerIds` 是获胜阵营的全部玩家（含已出局）；好人放逐所有狼，或狼人杀光所有神 / 所有民（屠边）。
+- 结算时 `reveal` 公开所有人的身份。

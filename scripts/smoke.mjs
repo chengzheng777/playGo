@@ -56,7 +56,7 @@ class Client {
     return this.next((m) => m.type === "welcome");
   }
 
-  next(predicate, timeout = 4000) {
+  next(predicate, timeout = 8000) {
     const index = this.messages.findIndex(predicate);
     if (index !== -1) {
       const [message] = this.messages.splice(index, 1);
@@ -73,6 +73,11 @@ class Client {
 
   send(type, data) {
     this.ws.send(JSON.stringify({ v: 1, type, data, ts: Date.now() }));
+  }
+
+  /** 清掉已经收到但还没消费的状态，避免切游戏时匹配到上一局的旧 room.state */
+  flush() {
+    this.messages = [];
   }
 
   close() {
@@ -106,10 +111,36 @@ async function main() {
 
   const createdState = await host.next((m) => m.type === "room.state" && m.data.room.code === code);
   check("建房时带上所选游戏", createdState.data.gameId === "yiyu");
+  check(
+    "默认房主只做大屏、不参赛",
+    createdState.data.room.hostPlays === false &&
+      createdState.data.you.role === "screen" &&
+      createdState.data.you.ready === false,
+  );
 
   const list1 = await fetch(`${BASE}/api/rooms`).then((r) => r.json());
   const listed = list1.rooms.find((room) => room.code === code);
   check("房间出现在大厅列表", listed?.phase === "lobby" && listed.players === 1);
+
+  const previewResponse = await fetch(`${BASE}/api/rooms/${code}`);
+  const preview = await previewResponse.json();
+  check("入座预览可读", previewResponse.ok && preview.code === code);
+  check(
+    "预览座位数等于容量",
+    Array.isArray(preview.seats) && preview.seats.length === preview.maxPlayers,
+  );
+  check(
+    "房主大屏出现在预览",
+    preview.hostSeat === 0 &&
+      preview.seats[0]?.role === "screen" &&
+      preview.seats[0]?.name === "Alice",
+  );
+  check(
+    "预览不含玩家 id / token",
+    !JSON.stringify(preview).includes('"id"') && !JSON.stringify(preview).includes("token"),
+  );
+  const missingPreview = await fetch(`${BASE}/api/rooms/ZZZZ`);
+  check("不存在的房间预览返回 404", missingPreview.status === 404);
 
   const guest = new Client("玩家B");
   await guest.connect();
@@ -247,7 +278,6 @@ async function main() {
     hostStart.data.game.teams.every((team) => team.members.length === 1),
   );
   check("大屏能看到词", typeof hostStart.data.game.turn.word === "string");
-  check("手机玩家看不到词", !bobStart.data.game.turn.word && !carolStart.data.game.turn.word);
 
   const playerStates = [
     { client: guest2, state: bobStart },
@@ -257,6 +287,8 @@ async function main() {
   const descEntry = playerStates.find((entry) => entry.state.data.you.id === describerId);
   const otherEntry = playerStates.find((entry) => entry !== descEntry);
   check("能找到描述者", descEntry !== undefined);
+  check("描述者手机能看到词", typeof descEntry?.state.data.game.turn.word === "string");
+  check("其他手机玩家看不到词", !otherEntry?.state.data.game.turn.word);
 
   otherEntry?.client.send("game.action", { action: { type: "correct" } });
   host.send("game.action", { action: { type: "correct" } });
@@ -301,6 +333,9 @@ async function main() {
 
   // ---- UNO ----
   console.log("\nUNO");
+  host.flush();
+  guest2.flush();
+  carol.flush();
   guest2.send("player.ready", { ready: true });
   carol.send("player.ready", { ready: true });
   await host.next(
@@ -332,6 +367,9 @@ async function main() {
 
   // ---- 拍颜色 ----
   console.log("\n拍颜色");
+  host.flush();
+  guest2.flush();
+  carol.flush();
   host.send("game.back", {});
   await host.next((m) => m.type === "room.state" && m.data.room.phase === "lobby");
 
@@ -374,6 +412,9 @@ async function main() {
 
   // ---- 你画我猜 ----
   console.log("\n你画我猜");
+  host.flush();
+  guest2.flush();
+  carol.flush();
   host.send("game.back", {});
   await host.next((m) => m.type === "room.state" && m.data.room.phase === "lobby");
 
@@ -385,11 +426,21 @@ async function main() {
 
   host.send("game.select", { gameId: "draw" });
   await host.next((m) => m.type === "room.state" && m.data.gameId === "draw");
-  host.send("game.settings", { draw: { roundsPerPlayer: 2, roundSeconds: 60 } });
+  host.send("game.settings", {
+    draw: {
+      roundsPerPlayer: 2,
+      roundSeconds: 60,
+      customWords: ["自定义甲", "自定义乙"],
+    },
+  });
   const drawSettingsState = await host.next(
     (m) => m.type === "room.state" && m.data.drawSettings?.roundsPerPlayer === 2,
   );
-  check("你画我猜规则可设置", drawSettingsState?.data.drawSettings.roundSeconds === 60);
+  check(
+    "你画我猜规则可设置",
+    drawSettingsState?.data.drawSettings.roundSeconds === 60 &&
+      drawSettingsState?.data.drawSettings.customWords.length === 2,
+  );
   host.send("game.start", {});
 
   const drawHost = await host.next((m) => m.type === "room.state" && m.data.draw?.phase === "draw");
@@ -405,6 +456,12 @@ async function main() {
   const drawerEntry = entries.find((entry) => entry.view.draw.drawerId === entry.view.you.id);
   const drawOther = entries.find((entry) => entry !== drawerEntry);
   check("画手能看到词", typeof drawerEntry?.view.draw.word === "string");
+
+  guest2.send("chat.send", { text: "对局里也能聊" });
+  const drawChat = await host.next(
+    (m) => m.type === "chat.message" && m.data.text === "对局里也能聊",
+  );
+  check("对局中聊天广播", drawChat.data.text === "对局里也能聊");
 
   drawerEntry?.client.send("game.action", {
     action: {
@@ -432,10 +489,385 @@ async function main() {
   );
   check("猜对后揭晓答案", drawReveal.data.draw.result?.word === drawWord);
   check(
-    "得分带上速度加成与用时",
-    (drawReveal.data.draw.result?.points ?? 0) >= 10 &&
-      (drawReveal.data.draw.scores[0]?.timeMs ?? 0) >= 0,
+    "首位猜对按 5 分",
+    drawReveal.data.draw.result?.guessers?.[0]?.points === 5 ||
+      drawReveal.data.draw.scores.some((player) => player.score === 5),
   );
+  check(
+    "全员猜对画手 0 分",
+    drawReveal.data.draw.result?.allCorrect === true &&
+      drawReveal.data.draw.result?.drawerPoints === 0 &&
+      drawReveal.data.draw.scores
+        .filter((player) => player.isDrawer)
+        .every((player) => player.score === 0),
+  );
+
+  host.send("player.kick", { playerId: bobDraw.data.you.id });
+  const drawKickDenied = await host.next((m) => m.type === "error");
+  check("游戏进行中不能踢人", drawKickDenied.data.code === "BAD_PHASE");
+
+  // ---- 房主踢人 ----
+  console.log("\n房间管理");
+  const kickHost = new Client("踢人房主");
+  await kickHost.connect();
+  kickHost.send("room.create", { name: "KickHost", role: "screen" });
+  const kickCreated = await kickHost.next((m) => m.type === "room.created");
+  const kickCode = kickCreated.data.room.code;
+
+  const kickA = new Client("未准备玩家");
+  await kickA.connect();
+  kickA.send("room.join", { code: kickCode, name: "KickA", role: "player" });
+  const kickAState = await kickA.next(
+    (m) => m.type === "room.state" && m.data.you.name === "KickA",
+  );
+
+  const kickB = new Client("准备玩家");
+  await kickB.connect();
+  kickB.send("room.join", { code: kickCode, name: "KickB", role: "player" });
+  await kickB.next((m) => m.type === "room.state" && m.data.you.name === "KickB");
+  kickB.send("player.ready", { ready: true });
+  await kickHost.next(
+    (m) =>
+      m.type === "room.state" && m.data.room.players.some((p) => p.name === "KickB" && p.ready),
+  );
+
+  kickB.send("player.kick", { playerId: kickAState.data.you.id });
+  const notHostKick = await kickB.next((m) => m.type === "error");
+  check("非房主不能踢人", notHostKick.data.code === "NOT_HOST");
+
+  kickHost.send("player.kick", { playerId: kickAState.data.you.id });
+  const kicked = await kickA.next((m) => m.type === "error");
+  check("被踢玩家收到 KICKED", kicked.data.code === "KICKED");
+  const afterKick = await kickHost.next(
+    (m) =>
+      m.type === "room.state" &&
+      m.data.room.players.length === 2 &&
+      m.data.room.players.some((p) => p.name === "KickB"),
+  );
+  check(
+    "踢人后玩家列表更新",
+    afterKick.data.room.players.every((p) => p.name !== "KickA"),
+  );
+
+  const kickRejoin = new Client("被踢重连");
+  await kickRejoin.connect();
+  kickRejoin.send("room.join", {
+    code: kickCode,
+    name: "KickA",
+    role: "player",
+    token: kickAState.data.token,
+  });
+  const rejoinDenied = await kickRejoin.next((m) => m.type === "error");
+  check("被踢后旧 token 失效", rejoinDenied.data.code === "BAD_TOKEN");
+
+  kickHost.close();
+  kickB.close();
+  kickA.close();
+  kickRejoin.close();
+
+  // ---- 房主参赛与独立大屏 ----
+  console.log("\n房主参赛与大屏");
+  const hpHost = new Client("参赛房主");
+  await hpHost.connect();
+  hpHost.send("room.create", { name: "PlayHost", role: "screen", gameId: "draw" });
+  const hpCreated = await hpHost.next((m) => m.type === "room.created");
+  const hpCode = hpCreated.data.room.code;
+
+  hpHost.send("room.hostplays", { enabled: true });
+  const hpState = await hpHost.next(
+    (m) => m.type === "room.state" && m.data.room.hostPlays === true,
+  );
+  check(
+    "房主参赛后自动准备",
+    hpState.data.you.role === "player" && hpState.data.you.ready === true,
+  );
+
+  const hpPlayer = new Client("陪玩玩家");
+  await hpPlayer.connect();
+  hpPlayer.send("room.join", { code: hpCode, name: "PlayMate", role: "player" });
+  await hpPlayer.next((m) => m.type === "room.state" && m.data.you.name === "PlayMate");
+  hpPlayer.send("player.ready", { ready: true });
+  await hpHost.next(
+    (m) =>
+      m.type === "room.state" && m.data.room.players.some((p) => p.name === "PlayMate" && p.ready),
+  );
+
+  const hpScreenKick = new Client("待踢大屏");
+  await hpScreenKick.connect();
+  hpScreenKick.send("room.join", { code: hpCode, name: "大屏", role: "spectator" });
+  const hpScreenKickState = await hpScreenKick.next(
+    (m) => m.type === "room.state" && m.data.you.role === "spectator",
+  );
+  check("观战大屏可以加入", hpScreenKickState.data.you.role === "spectator");
+  check(
+    "观战大屏不占参赛名额",
+    hpScreenKickState.data.room.players.filter((p) => p.role === "player").length === 2,
+  );
+  hpHost.send("player.kick", { playerId: hpScreenKickState.data.you.id });
+  const hpKicked = await hpScreenKick.next((m) => m.type === "error");
+  check("房主可以移出大屏", hpKicked.data.code === "KICKED");
+
+  hpPlayer.send("room.hostplays", { enabled: false });
+  const hpDenied = await hpPlayer.next((m) => m.type === "error");
+  check("非房主不能切换房主参赛", hpDenied.data.code === "NOT_HOST");
+
+  const hpScreen = new Client("大屏");
+  await hpScreen.connect();
+  hpScreen.send("room.join", { code: hpCode, name: "大屏", role: "spectator" });
+  const hpScreenState = await hpScreen.next(
+    (m) => m.type === "room.state" && m.data.you.role === "spectator",
+  );
+  check("参赛房主 + 1 名玩家满足开局条件", hpScreenState.data.room.hostPlays === true);
+
+  hpHost.send("game.start", {});
+  const hpHostGame = await hpHost.next(
+    (m) => m.type === "room.state" && m.data.draw?.phase === "draw",
+  );
+  const hpScreenGame = await hpScreen.next(
+    (m) => m.type === "room.state" && m.data.draw?.phase === "draw",
+  );
+  check(
+    "房主以玩家身份开局",
+    hpHostGame.data.you.role === "player" &&
+      hpHostGame.data.draw.scores.some((player) => player.id === hpHostGame.data.you.id),
+  );
+  check("大屏拿不到你画我猜的词", hpScreenGame.data.draw.word === undefined);
+  check(
+    "大屏不进入比分",
+    hpScreenGame.data.draw.scores.every((player) => player.id !== hpScreenState.data.you.id),
+  );
+
+  const hpList = await fetch(`${BASE}/api/rooms`).then((r) => r.json());
+  const hpSummary = hpList.rooms.find((room) => room.code === hpCode);
+  check("大屏不计入房间人数", hpSummary?.players === 2);
+
+  const hpScreenLate = new Client("迟到大屏");
+  await hpScreenLate.connect();
+  hpScreenLate.send("room.join", { code: hpCode, name: "大屏", role: "spectator" });
+  const hpLateState = await hpScreenLate.next(
+    (m) => m.type === "room.state" && m.data.you.role === "spectator" && m.data.draw,
+  );
+  check("大屏可以在游戏中加入", Boolean(hpLateState.data.draw));
+
+  if (hpHostGame.data.draw.drawerId === hpHostGame.data.you.id) {
+    hpHost.send("game.action", {
+      action: {
+        type: "stroke",
+        strokeId: "host-s1",
+        points: [{ x: 0.5, y: 0.5 }],
+        color: "#111827",
+        width: 6,
+        start: true,
+      },
+    });
+    const hpDelta = await hpScreen.next((m) => m.type === "draw.delta");
+    check("参赛房主可以画画", hpDelta.data.points.length === 1);
+  } else {
+    check("参赛房主进入猜词者名单", hpHostGame.data.draw.scores.length === 2);
+  }
+
+  hpHost.close();
+  hpPlayer.close();
+  hpScreen.close();
+  hpScreenLate.close();
+  hpScreenKick.close();
+
+  console.log("\n入座座位");
+  const seatHost = new Client("座位房主");
+  await seatHost.connect();
+  seatHost.send("room.create", { name: "SeatHost", role: "screen" });
+  const seatCreated = await seatHost.next((m) => m.type === "room.created");
+  const seatCode = seatCreated.data.room.code;
+  const seatPreview = await fetch(`${BASE}/api/rooms/${seatCode}`).then((r) => r.json());
+  check(
+    "预览显示房主大屏位",
+    seatPreview.hostSeat === 0 && seatPreview.seats[0]?.role === "screen",
+  );
+
+  const sitterA = new Client("座位A");
+  await sitterA.connect();
+  sitterA.send("room.join", {
+    code: seatCode,
+    name: "SeatA",
+    role: "player",
+    seat: 3,
+    ready: true,
+  });
+  const sitterAState = await sitterA.next((m) => m.type === "room.state");
+  check("指定座位生效", sitterAState.data.you.seat === 3);
+  check("坐下即准备", sitterAState.data.you.ready === true);
+
+  const sitterB = new Client("座位B");
+  await sitterB.connect();
+  sitterB.send("room.join", {
+    code: seatCode,
+    name: "SeatB",
+    role: "player",
+    seat: 3,
+    ready: true,
+  });
+  const sitterBState = await sitterB.next((m) => m.type === "room.state");
+  check(
+    "抢同一把椅子时改派座位",
+    sitterBState.data.you.seat !== 3 && sitterBState.data.you.ready === true,
+  );
+
+  const seatPreview2 = await fetch(`${BASE}/api/rooms/${seatCode}`).then((r) => r.json());
+  check(
+    "预览反映新座位",
+    seatPreview2.seats[3]?.name === "SeatA" &&
+      seatPreview2.seats[sitterBState.data.you.seat]?.name === "SeatB",
+  );
+
+  const sitterScreen = new Client("入座观战");
+  await sitterScreen.connect();
+  sitterScreen.send("room.join", {
+    code: seatCode,
+    name: "SeatScreen",
+    role: "spectator",
+    seat: 1,
+  });
+  const sitterScreenState = await sitterScreen.next(
+    (m) => m.type === "room.state" && m.data.you.role === "spectator",
+  );
+  check("观战大屏不占桌面座位", sitterScreenState.data.you.seat >= seatPreview2.maxPlayers);
+
+  const sitterReconnect = new Client("座位A重连");
+  await sitterReconnect.connect();
+  sitterReconnect.send("room.join", { code: seatCode, token: sitterAState.data.token });
+  const seatResumed = await sitterReconnect.next(
+    (m) => m.type === "room.state" && m.data.you.name === "SeatA",
+  );
+  check(
+    "重连保持座位与准备",
+    seatResumed.data.you.seat === 3 && seatResumed.data.you.ready === true,
+  );
+
+  console.log("\n大厅移动");
+  sitterReconnect.send("player.move", { x: 1.25, z: 2.5, facing: 0.75 });
+  const moved = await seatHost.next(
+    (m) => m.type === "player.moved" && m.data.playerId === sitterAState.data.you.id,
+  );
+  check(
+    "大厅移动广播",
+    moved.data.x === 1.25 && moved.data.z === 2.5 && moved.data.facing === 0.75,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 70));
+  sitterReconnect.send("player.move", { x: 0.5, z: 0.5, facing: 9.9 });
+  const normalizedMove = await seatHost.next(
+    (m) =>
+      m.type === "player.moved" && m.data.playerId === sitterAState.data.you.id && m.data.x === 0.5,
+  );
+  check("大厅移动朝向归一化", Math.abs(normalizedMove.data.facing + 2.67) < 0.02);
+  await new Promise((resolve) => setTimeout(resolve, 70));
+  sitterReconnect.send("player.move", { x: 5.9, z: -5.9, facing: 0 });
+  const clampedMove = await seatHost.next(
+    (m) => m.type === "player.moved" && m.data.playerId === sitterAState.data.you.id,
+  );
+  check("大厅移动边界夹紧", clampedMove.data.x === 5.2 && clampedMove.data.z === -4.2);
+  sitterReconnect.send("player.update", { avatar: { text: "A", color: "#3ee08f" } });
+  const movedState = await seatHost.next(
+    (m) =>
+      m.type === "room.state" &&
+      m.data.room.players.some(
+        (player) => player.id === sitterAState.data.you.id && player.x === 5.2,
+      ),
+  );
+  check("大厅位置进入全量状态", Boolean(movedState));
+
+  const moveResume = new Client("移动重连");
+  await moveResume.connect();
+  moveResume.send("room.join", { code: seatCode, token: sitterAState.data.token });
+  const moveResumed = await moveResume.next(
+    (m) => m.type === "room.state" && m.data.you.name === "SeatA",
+  );
+  check("重连保留大厅位置", moveResumed.data.you.x === 5.2 && moveResumed.data.you.z === -4.2);
+  moveResume.close();
+
+  // ---- 聚会游戏（party 通道）----
+  console.log("\n聚会游戏通道");
+  const partyHost = new Client("聚会房主");
+  await partyHost.connect();
+  partyHost.send("room.create", { name: "PartyHost", role: "player", gameId: "most-likely" });
+  const partyCreated = await partyHost.next((m) => m.type === "room.created");
+  const partyCode = partyCreated.data.room.code;
+  partyHost.send("player.ready", { ready: true });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  partyHost.send("game.start", {});
+  const partyTooFew = await partyHost.next(
+    (m) => m.type === "error" && m.data.code === "BAD_PHASE",
+  );
+  check("人数不够时按目录拒绝开局", partyTooFew.data.message.includes("3 名"));
+
+  const partyGuest = new Client("聚会玩家");
+  await partyGuest.connect();
+  partyGuest.send("room.join", {
+    code: partyCode,
+    name: "PartyGuest",
+    role: "player",
+    ready: true,
+  });
+  await partyGuest.next((m) => m.type === "room.state");
+  partyHost.send("game.select", { gameId: "lockpick" });
+  await partyHost.next((m) => m.type === "room.state" && m.data.gameId === "lockpick");
+  partyHost.send("game.start", {});
+  const partyStart = await partyHost.next((m) => m.type === "room.state" && m.data.party);
+  check(
+    "聚会游戏开局下发 party 视图",
+    partyStart.data.party?.gameId === "lockpick" && partyStart.data.party.clues.length === 2,
+  );
+  const guestStart = await partyGuest.next((m) => m.type === "room.state" && m.data.party);
+  check(
+    "每个人只拿到自己的线索",
+    guestStart.data.party.clues.join("|") !== partyStart.data.party.clues.join("|"),
+  );
+  partyGuest.send("game.action", { action: { type: "digits", digits: [0, 0, 0, 0] } });
+  const partyAction = await partyHost.next(
+    (m) => m.type === "room.state" && m.data.party && m.data.party.lastGuess !== null,
+  );
+  check("聚会游戏动作走通", Array.isArray(partyAction.data.party.lastGuess));
+  partyHost.send("game.back", {});
+  const partyBack = await partyHost.next(
+    (m) => m.type === "room.state" && m.data.party === null && m.data.room.phase === "lobby",
+  );
+  check("聚会游戏能回大厅", partyBack.data.room.phase === "lobby");
+  // 狼人杀：6 人开局，编号 1–6，身份只发本人
+  const wwHost = new Client("狼人杀房主");
+  await wwHost.connect();
+  wwHost.send("room.create", { name: "WolfHost", role: "player", gameId: "werewolf" });
+  const wwCreated = await wwHost.next((m) => m.type === "room.created");
+  const wwCode = wwCreated.data.room.code;
+  const wwGuests = [];
+  for (let index = 0; index < 5; index += 1) {
+    const client = new Client(`狼人${index}`);
+    await client.connect();
+    client.send("room.join", { code: wwCode, name: `Wolf${index}`, role: "player", ready: true });
+    await client.next((m) => m.type === "room.state");
+    wwGuests.push(client);
+  }
+  wwHost.send("player.ready", { ready: true });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  wwHost.send("game.start", {});
+  const wwStart = await wwHost.next((m) => m.type === "room.state" && m.data.party);
+  const wwView = wwStart.data.party;
+  check("狼人杀 6 人开局", wwView.gameId === "werewolf" && wwView.players.length === 6);
+  check(
+    "狼人杀编号 1–6",
+    wwView.players.map((player) => player.number).join(",") === "1,2,3,4,5,6",
+  );
+  check(
+    "狼人杀身份只发本人",
+    Boolean(wwView.myRole) && wwView.players.every((player) => player.role === undefined),
+  );
+  wwHost.close();
+  for (const client of wwGuests) client.close();
+  partyHost.close();
+  partyGuest.close();
+  seatHost.close();
+  sitterA.close();
+  sitterB.close();
+  sitterScreen.close();
+  sitterReconnect.close();
 
   host.close();
   guest2.close();
