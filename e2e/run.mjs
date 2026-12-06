@@ -956,6 +956,7 @@ async function main() {
     [
       "--headless=new",
       "--disable-gpu",
+      "--enable-unsafe-swiftshader",
       "--no-first-run",
       "--no-default-browser-check",
       "--no-sandbox",
