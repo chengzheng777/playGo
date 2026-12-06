@@ -1,0 +1,364 @@
+{
+  "voice": "zh-CN-YunxiNeural",
+  "rate": "-8%",
+  "updatedAt": "2026-12-06T15:28:38.157Z",
+  "lines": [
+    {
+      "id": "dawn",
+      "group": "dawn",
+      "text": "天亮了，请睁眼。",
+      "file": "dawn.mp3",
+      "bytes": 16704
+    },
+    {
+      "id": "dawn-cause-hidden",
+      "group": "dawn",
+      "text": "死因不公布。",
+      "file": "dawn-cause-hidden.mp3",
+      "bytes": 12816
+    },
+    {
+      "id": "dawn-dead",
+      "group": "dawn",
+      "text": "昨晚，",
+      "file": "dawn-dead.mp3",
+      "bytes": 11376
+    },
+    {
+      "id": "dawn-multi",
+      "group": "dawn",
+      "text": "昨晚有多名玩家倒下。",
+      "file": "dawn-multi.mp3",
+      "bytes": 17712
+    },
+    {
+      "id": "dawn-peace",
+      "group": "dawn",
+      "text": "昨晚是平安夜。",
+      "file": "dawn-peace.mp3",
+      "bytes": 13536
+    },
+    {
+      "id": "end-again",
+      "group": "end",
+      "text": "想再来一局的话，请房主准备。",
+      "file": "end-again.mp3",
+      "bytes": 22464
+    },
+    {
+      "id": "end-good",
+      "group": "end",
+      "text": "所有狼人出局，好人阵营获胜。",
+      "file": "end-good.mp3",
+      "bytes": 25344
+    },
+    {
+      "id": "end-reveal",
+      "group": "end",
+      "text": "本局结束，请公布身份。",
+      "file": "end-reveal.mp3",
+      "bytes": 20592
+    },
+    {
+      "id": "end-wolf",
+      "group": "end",
+      "text": "狼人阵营获胜。",
+      "file": "end-wolf.mp3",
+      "bytes": 14544
+    },
+    {
+      "id": "guard-pick",
+      "group": "guard",
+      "text": "请选择今晚要守护的玩家。",
+      "file": "guard-pick.mp3",
+      "bytes": 19584
+    },
+    {
+      "id": "guard-sleep",
+      "group": "guard",
+      "text": "守卫请闭眼。",
+      "file": "guard-sleep.mp3",
+      "bytes": 15264
+    },
+    {
+      "id": "guard-wake",
+      "group": "guard",
+      "text": "守卫请睁眼。",
+      "file": "guard-wake.mp3",
+      "bytes": 15120
+    },
+    {
+      "id": "hunter-pass",
+      "group": "vote",
+      "text": "猎人没有开枪。",
+      "file": "hunter-pass.mp3",
+      "bytes": 14400
+    },
+    {
+      "id": "hunter-shot",
+      "group": "vote",
+      "text": "猎人请选择是否开枪。",
+      "file": "hunter-shot.mp3",
+      "bytes": 18720
+    },
+    {
+      "id": "last-words-start",
+      "group": "speech",
+      "text": "请留遗言。",
+      "file": "last-words-start.mp3",
+      "bytes": 12528
+    },
+    {
+      "id": "last-words-time",
+      "group": "speech",
+      "text": "遗言时间到。",
+      "file": "last-words-time.mp3",
+      "bytes": 12672
+    },
+    {
+      "id": "open-game",
+      "group": "open",
+      "text": "游戏开始，请确认你的身份牌。",
+      "file": "open-game.mp3",
+      "bytes": 22752
+    },
+    {
+      "id": "open-night",
+      "group": "open",
+      "text": "天黑请闭眼。",
+      "file": "open-night.mp3",
+      "bytes": 14832
+    },
+    {
+      "id": "seat-1",
+      "group": "seat",
+      "text": "1 号",
+      "file": "seat-1.mp3",
+      "bytes": 9936
+    },
+    {
+      "id": "seat-10",
+      "group": "seat",
+      "text": "10 号",
+      "file": "seat-10.mp3",
+      "bytes": 10656
+    },
+    {
+      "id": "seat-11",
+      "group": "seat",
+      "text": "11 号",
+      "file": "seat-11.mp3",
+      "bytes": 10944
+    },
+    {
+      "id": "seat-12",
+      "group": "seat",
+      "text": "12 号",
+      "file": "seat-12.mp3",
+      "bytes": 11088
+    },
+    {
+      "id": "seat-2",
+      "group": "seat",
+      "text": "2 号",
+      "file": "seat-2.mp3",
+      "bytes": 10368
+    },
+    {
+      "id": "seat-3",
+      "group": "seat",
+      "text": "3 号",
+      "file": "seat-3.mp3",
+      "bytes": 10656
+    },
+    {
+      "id": "seat-4",
+      "group": "seat",
+      "text": "4 号",
+      "file": "seat-4.mp3",
+      "bytes": 10944
+    },
+    {
+      "id": "seat-5",
+      "group": "seat",
+      "text": "5 号",
+      "file": "seat-5.mp3",
+      "bytes": 10368
+    },
+    {
+      "id": "seat-6",
+      "group": "seat",
+      "text": "6 号",
+      "file": "seat-6.mp3",
+      "bytes": 10800
+    },
+    {
+      "id": "seat-7",
+      "group": "seat",
+      "text": "7 号",
+      "file": "seat-7.mp3",
+      "bytes": 10368
+    },
+    {
+      "id": "seat-8",
+      "group": "seat",
+      "text": "8 号",
+      "file": "seat-8.mp3",
+      "bytes": 10224
+    },
+    {
+      "id": "seat-9",
+      "group": "seat",
+      "text": "9 号",
+      "file": "seat-9.mp3",
+      "bytes": 10656
+    },
+    {
+      "id": "seat-out",
+      "group": "dawn",
+      "text": "玩家出局。",
+      "file": "seat-out.mp3",
+      "bytes": 13392
+    },
+    {
+      "id": "seer-pick",
+      "group": "seer",
+      "text": "请选择你要查验的玩家。",
+      "file": "seer-pick.mp3",
+      "bytes": 18000
+    },
+    {
+      "id": "seer-sleep",
+      "group": "seer",
+      "text": "预言家请闭眼。",
+      "file": "seer-sleep.mp3",
+      "bytes": 15984
+    },
+    {
+      "id": "seer-wake",
+      "group": "seer",
+      "text": "预言家请睁眼。",
+      "file": "seer-wake.mp3",
+      "bytes": 15984
+    },
+    {
+      "id": "speech-mute",
+      "group": "speech",
+      "text": "请保持安静，不要插话。",
+      "file": "speech-mute.mp3",
+      "bytes": 18432
+    },
+    {
+      "id": "speech-next",
+      "group": "speech",
+      "text": "请下一位玩家发言。",
+      "file": "speech-next.mp3",
+      "bytes": 16704
+    },
+    {
+      "id": "speech-start",
+      "group": "speech",
+      "text": "请从死者下一位开始，依次发言。",
+      "file": "speech-start.mp3",
+      "bytes": 27216
+    },
+    {
+      "id": "speech-time",
+      "group": "speech",
+      "text": "发言时间到。",
+      "file": "speech-time.mp3",
+      "bytes": 12960
+    },
+    {
+      "id": "vote-done",
+      "group": "vote",
+      "text": "投票结束。",
+      "file": "vote-done.mp3",
+      "bytes": 13104
+    },
+    {
+      "id": "vote-out",
+      "group": "vote",
+      "text": "玩家被放逐。",
+      "file": "vote-out.mp3",
+      "bytes": 13680
+    },
+    {
+      "id": "vote-start",
+      "group": "vote",
+      "text": "发言结束，请投票。",
+      "file": "vote-start.mp3",
+      "bytes": 18144
+    },
+    {
+      "id": "vote-tie",
+      "group": "vote",
+      "text": "出现平票，请平票玩家进行 PK 发言。",
+      "file": "vote-tie.mp3",
+      "bytes": 29088
+    },
+    {
+      "id": "vote-tie-again",
+      "group": "vote",
+      "text": "再次平票，本轮无人出局。",
+      "file": "vote-tie-again.mp3",
+      "bytes": 21456
+    },
+    {
+      "id": "witch-poison",
+      "group": "witch",
+      "text": "你要使用毒药吗？",
+      "file": "witch-poison.mp3",
+      "bytes": 14112
+    },
+    {
+      "id": "witch-save",
+      "group": "witch",
+      "text": "你要使用解药吗？",
+      "file": "witch-save.mp3",
+      "bytes": 14112
+    },
+    {
+      "id": "witch-sleep",
+      "group": "witch",
+      "text": "女巫请闭眼。",
+      "file": "witch-sleep.mp3",
+      "bytes": 14256
+    },
+    {
+      "id": "witch-victim",
+      "group": "witch",
+      "text": "今晚，他倒下了。",
+      "file": "witch-victim.mp3",
+      "bytes": 16272
+    },
+    {
+      "id": "witch-wake",
+      "group": "witch",
+      "text": "女巫请睁眼。",
+      "file": "witch-wake.mp3",
+      "bytes": 14400
+    },
+    {
+      "id": "wolf-pick",
+      "group": "wolf",
+      "text": "请选择今晚要击杀的目标。",
+      "file": "wolf-pick.mp3",
+      "bytes": 19440
+    },
+    {
+      "id": "wolf-sleep",
+      "group": "wolf",
+      "text": "狼人请闭眼。",
+      "file": "wolf-sleep.mp3",
+      "bytes": 14832
+    },
+    {
+      "id": "wolf-wake",
+      "group": "wolf",
+      "text": "狼人请睁眼。",
+      "file": "wolf-wake.mp3",
+      "bytes": 14688
+    }
+  ]
+}

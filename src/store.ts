@@ -10,6 +10,7 @@ import type {
   DrawView,
   ErrorCode,
   GameAction,
+  PartyGameView,
   Player,
   Room,
   ServerMessage,
@@ -18,12 +19,14 @@ import type {
   YiyuView,
 } from "../shared/protocol";
 import { DEFAULT_DRAW_SETTINGS, DEFAULT_SETTINGS } from "../shared/protocol";
+import { lobbyMotion } from "./lib/lobby-motion";
 
 const NAME_KEY = "playgo:name";
 const TOKEN_PREFIX = "playgo:token:";
+const SCREEN_TOKEN_PREFIX = "playgo:screen-token:";
 const MAX_CHAT_HISTORY = 100;
 
-export type View = "home" | "join" | "lobby";
+export type View = "home" | "join" | "lobby" | "screen";
 export type ConnState = "idle" | "connecting" | "open" | "reconnecting" | "closed";
 
 /** 本机用户资料，存在 localStorage，第一次打开时创建 */
@@ -64,6 +67,7 @@ export interface AppState {
   uno: UnoView | null;
   color: ColorView | null;
   draw: DrawView | null;
+  party: PartyGameView | null;
   drawEvent: DrawEvent | null;
   /** 服务端时间 - 本地时间，用于倒计时校准 */
   serverOffset: number;
@@ -101,10 +105,19 @@ function readToken(code: string): string | null {
   }
 }
 
+function readScreenToken(code: string): string | null {
+  try {
+    return localStorage.getItem(SCREEN_TOKEN_PREFIX + code);
+  } catch {
+    return null;
+  }
+}
+
 function readRoute(): { view: View; code: string } {
-  const match = /^\/([jr])\/([A-Za-z0-9]{4})$/.exec(location.pathname);
+  const match = /^\/([jsr])\/([A-Za-z0-9]{4})$/.exec(location.pathname);
   if (!match) return { view: "home", code: "" };
-  return { view: match[1] === "j" ? "join" : "lobby", code: match[2]?.toUpperCase() };
+  const view: View = match[1] === "j" ? "join" : match[1] === "s" ? "screen" : "lobby";
+  return { view, code: match[2]?.toUpperCase() };
 }
 
 class Store {
@@ -141,12 +154,22 @@ class Store {
       uno: null,
       color: null,
       draw: null,
+      party: null,
       drawEvent: null,
       serverOffset: 0,
     };
 
     if (route.view === "join") {
-      this.state = { ...base, view: "join" };
+      const token = readToken(route.code);
+      if (token) {
+        // 已经入过座：刷新/回链时直接重连，不再经过入座场景
+        this.session = { code: route.code, token };
+        this.state = { ...base, view: "lobby", conn: "connecting", joinCode: route.code };
+        history.replaceState(null, "", `/r/${route.code}`);
+        queueMicrotask(() => this.openSocket(true));
+      } else {
+        this.state = { ...base, view: "join" };
+      }
     } else if (route.view === "lobby") {
       const token = readToken(route.code);
       if (token) {
@@ -155,6 +178,16 @@ class Store {
         queueMicrotask(() => this.openSocket(true));
       } else {
         this.state = { ...base, view: "join" };
+      }
+    } else if (route.view === "screen") {
+      const token = readScreenToken(route.code);
+      if (token) {
+        this.session = { code: route.code, token };
+        this.state = { ...base, view: "screen", conn: "connecting" };
+        queueMicrotask(() => this.openSocket(true));
+      } else {
+        this.state = { ...base, view: "screen", conn: "connecting", busy: true };
+        queueMicrotask(() => this.joinAsScreen(route.code));
       }
     } else {
       this.state = base;
@@ -217,7 +250,44 @@ class Store {
     this.openSocket(false);
   }
 
-  joinRoom(code: string, name: string): void {
+  /** 大厅点「加入」：先进入像素房间预览，不立即占座 */
+  openJoinScene(code: string): void {
+    const roomCode = code.trim().toUpperCase();
+    if (!roomCode) return;
+
+    // 本机已有这个房间的身份：直接重连，避免重名入座
+    const token = readToken(roomCode);
+    if (token) {
+      this.closedByUs = false;
+      this.session = { code: roomCode, token };
+      this.set({ view: "lobby", joinCode: roomCode, conn: "connecting", busy: true, error: null });
+      history.replaceState(null, "", `/r/${roomCode}`);
+      this.openSocket(true);
+      return;
+    }
+
+    this.set({
+      view: "join",
+      joinCode: roomCode,
+      room: null,
+      you: null,
+      conn: "idle",
+      busy: false,
+      error: null,
+      gameId: null,
+      settings: { ...DEFAULT_SETTINGS },
+      drawSettings: { ...DEFAULT_DRAW_SETTINGS },
+      game: null,
+      uno: null,
+      color: null,
+      draw: null,
+      party: null,
+      drawEvent: null,
+    });
+    history.replaceState(null, "", `/j/${roomCode}`);
+  }
+
+  joinRoom(code: string, name: string, options: { seat?: number; ready?: boolean } = {}): void {
     const trimmed = name.trim();
     const roomCode = code.trim().toUpperCase();
     if (!trimmed || !roomCode || this.state.busy) return;
@@ -232,15 +302,82 @@ class Store {
         name: trimmed,
         role: "player",
         avatar: this.state.profile?.avatar,
+        seat: options.seat,
+        ready: options.ready,
       },
     });
     this.openSocket(false);
+  }
+
+  /** 观战大屏：不需要本机资料，用独立 spectator 身份加入 */
+  joinAsScreen(code: string): void {
+    this.closedByUs = false;
+    this.set({
+      view: "screen",
+      joinCode: code,
+      conn: "connecting",
+      busy: true,
+      error: null,
+    });
+    this.send({
+      v: 1,
+      type: "room.join",
+      data: {
+        code,
+        name: "大屏",
+        role: "spectator",
+        avatar: { text: "📺", color: "#38bdf8" },
+      },
+    });
+    this.openSocket(false);
+  }
+
+  /** 大厅像素房里移动；位置只是装饰，服务端会做边界校验 */
+  movePlayer(x: number, z: number, facing: number): void {
+    const { room, you } = this.state;
+    if (!room || !you || room.phase !== "lobby") return;
+    if (this.socket?.readyState !== WebSocket.OPEN) return;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(facing)) return;
+    this.send({
+      v: 1,
+      type: "player.move",
+      data: {
+        x: Math.min(5.2, Math.max(-5.2, x)),
+        z: Math.min(4.2, Math.max(-4.2, z)),
+        facing: Math.atan2(Math.sin(facing), Math.cos(facing)),
+      },
+    });
   }
 
   toggleReady(): void {
     const you = this.state.you;
     if (!you) return;
     this.send({ v: 1, type: "player.ready", data: { ready: !you.ready } });
+  }
+
+  /** 房主切换是否也参赛（仅大厅；由服务端校验） */
+  setHostPlays(enabled: boolean): void {
+    const { room, you } = this.state;
+    if (!room || !you || room.hostId !== you.id) return;
+    this.send({ v: 1, type: "room.hostplays", data: { enabled } });
+  }
+
+  /** 房主移出单个玩家（仅大厅生效） */
+  kickPlayer(playerId: string): void {
+    const { room, you } = this.state;
+    if (!room || !you || room.hostId !== you.id) return;
+    if (playerId === room.hostId || playerId === you.id) return;
+    this.send({ v: 1, type: "player.kick", data: { playerId } });
+  }
+
+  /** 房主一键移出所有未准备的非房主玩家（仅大厅生效） */
+  kickUnready(): void {
+    const { room, you } = this.state;
+    if (!room || !you || room.hostId !== you.id) return;
+    for (const player of room.players) {
+      if (player.id === room.hostId || player.role !== "player" || player.ready) continue;
+      this.send({ v: 1, type: "player.kick", data: { playerId: player.id } });
+    }
   }
 
   /** 保存本机用户资料；在房间里则同步给其他人 */
@@ -302,7 +439,8 @@ class Store {
 
     if (this.session) {
       try {
-        localStorage.removeItem(TOKEN_PREFIX + this.session.code);
+        const prefix = this.state.view === "screen" ? SCREEN_TOKEN_PREFIX : TOKEN_PREFIX;
+        localStorage.removeItem(prefix + this.session.code);
       } catch {
         /* ignore */
       }
@@ -311,6 +449,7 @@ class Store {
     this.queue = [];
     this.attempts = 0;
     window.clearTimeout(this.reconnectTimer);
+    lobbyMotion.clear();
 
     this.set({
       view: "home",
@@ -328,6 +467,7 @@ class Store {
       uno: null,
       color: null,
       draw: null,
+      party: null,
       drawEvent: null,
     });
     history.replaceState(null, "", "/");
@@ -351,7 +491,8 @@ class Store {
     if (!token) return;
     this.session = { code, token };
     try {
-      localStorage.setItem(TOKEN_PREFIX + code, token);
+      const prefix = this.state.view === "screen" ? SCREEN_TOKEN_PREFIX : TOKEN_PREFIX;
+      localStorage.setItem(prefix + code, token);
     } catch {
       /* ignore */
     }
@@ -418,10 +559,11 @@ class Store {
       this.scheduleReconnect();
       return;
     }
+    // 保留已经提示的错误（例如被房主移出房间），不要在连接关闭时立刻清掉
     this.set({
       conn: "closed",
       busy: false,
-      error: this.state.busy ? "连不上本地服务，确认服务已经启动" : null,
+      error: this.state.error ?? (this.state.busy ? "连不上本地服务，确认服务已经启动" : null),
     });
   }
 
@@ -465,6 +607,7 @@ class Store {
       case "room.created": {
         const { room, you, token } = message.data;
         this.applySession(room.code, token);
+        lobbyMotion.seed(room.players);
         this.set({
           view: "lobby",
           room,
@@ -480,6 +623,7 @@ class Store {
           uno: null,
           color: null,
           draw: null,
+          party: null,
           drawEvent: null,
         });
         history.replaceState(null, "", `/r/${room.code}`);
@@ -499,12 +643,15 @@ class Store {
           uno,
           color,
           draw,
+          party,
           serverTime,
         } = message.data;
         this.applySession(room.code, token);
+        lobbyMotion.seed(room.players);
+        const isScreenView = this.state.view === "screen";
         const wasLobby = this.state.view === "lobby";
         this.set({
-          view: "lobby",
+          view: isScreenView ? "screen" : "lobby",
           room,
           you,
           version,
@@ -517,15 +664,25 @@ class Store {
           uno,
           color,
           draw,
+          party,
           drawEvent: null,
           serverOffset: serverTime - Date.now(),
         });
-        if (!wasLobby) history.replaceState(null, "", `/r/${room.code}`);
+        if (!wasLobby && !isScreenView) history.replaceState(null, "", `/r/${room.code}`);
         return;
       }
 
       case "chat.message": {
         this.set({ chat: [...this.state.chat, message.data].slice(-MAX_CHAT_HISTORY) });
+        return;
+      }
+
+      case "player.moved": {
+        lobbyMotion.set(message.data.playerId, {
+          x: message.data.x,
+          z: message.data.z,
+          facing: message.data.facing,
+        });
         return;
       }
 
@@ -562,7 +719,57 @@ class Store {
   }
 
   private onError(code: ErrorCode, text: string): void {
-    const sessionGone = code === "ROOM_NOT_FOUND" || code === "BAD_TOKEN";
+    // 大屏的旧 token 失效：清掉后重新以 spectator 加入，不把用户丢回首页
+    if (code === "BAD_TOKEN" && this.state.view === "screen") {
+      if (this.session) {
+        try {
+          localStorage.removeItem(SCREEN_TOKEN_PREFIX + this.session.code);
+        } catch {
+          /* ignore */
+        }
+      }
+      this.session = null;
+      this.joinAsScreen(this.state.joinCode);
+      return;
+    }
+
+    const sessionGone = code === "ROOM_NOT_FOUND" || code === "BAD_TOKEN" || code === "KICKED";
+    if (sessionGone) {
+      // 房间已结束 / 身份失效 / 被移出：清掉本机 token，避免下次自动重连又失败
+      const codeToForget = this.session?.code ?? this.state.joinCode;
+      if (codeToForget) {
+        try {
+          localStorage.removeItem(TOKEN_PREFIX + codeToForget);
+          localStorage.removeItem(SCREEN_TOKEN_PREFIX + codeToForget);
+        } catch {
+          /* ignore */
+        }
+      }
+      lobbyMotion.clear();
+    }
+
+    if (sessionGone && this.state.view === "screen") {
+      this.session = null;
+      this.queue = [];
+      this.set({
+        room: null,
+        you: null,
+        chat: [],
+        busy: false,
+        conn: "closed",
+        error: text,
+        gameId: null,
+        settings: { ...DEFAULT_SETTINGS },
+        drawSettings: { ...DEFAULT_DRAW_SETTINGS },
+        game: null,
+        uno: null,
+        color: null,
+        draw: null,
+        party: null,
+        drawEvent: null,
+      });
+      return;
+    }
 
     if (sessionGone && this.state.view === "lobby") {
       this.session = null;
@@ -574,7 +781,7 @@ class Store {
         chat: [],
         busy: false,
         conn: "closed",
-        error: `${text}，请重新创建房间`,
+        error: code === "KICKED" ? text : `${text}，请重新创建房间`,
         gameId: null,
         settings: { ...DEFAULT_SETTINGS },
         drawSettings: { ...DEFAULT_DRAW_SETTINGS },
@@ -582,6 +789,7 @@ class Store {
         uno: null,
         color: null,
         draw: null,
+        party: null,
         drawEvent: null,
       });
       history.replaceState(null, "", "/");

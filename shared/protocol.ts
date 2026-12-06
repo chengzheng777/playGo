@@ -5,9 +5,12 @@
 
 export const PROTOCOL_VERSION = 1;
 
-export const MAX_PLAYERS = 8;
+export const MAX_PLAYERS = 12;
 export const MAX_NAME_LEN = 16;
 export const MAX_CHAT_LEN = 200;
+/** 你画我猜自定义词库上限 */
+export const MAX_DRAW_WORDS = 200;
+export const MAX_DRAW_WORD_LEN = 20;
 
 /** 去掉了 0 O 1 I，避免手输与念读混淆 */
 export const ROOM_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -32,6 +35,11 @@ export interface Player {
   ready: boolean;
   connected: boolean;
   joinedAt: number;
+  /** 大厅像素房里的位置；没走动过时为空，客户端按座位给默认站位 */
+  x?: number;
+  z?: number;
+  /** 朝向弧度；服务端归一化到 [-π, π] */
+  facing?: number;
 }
 
 export interface Room {
@@ -41,6 +49,8 @@ export interface Room {
   players: Player[];
   createdAt: number;
   maxPlayers: number;
+  /** 房主是否也作为玩家参赛；false 时房主页面就是大屏 */
+  hostPlays: boolean;
 }
 
 /** 大厅房间列表里的一条，不含玩家隐私字段 */
@@ -53,6 +63,37 @@ export interface RoomSummary {
   capacity: number;
   phase: Phase;
   createdAt: number;
+}
+
+/**
+ * 入座页看到的公开座位，只用于画面。
+ * 不含玩家 id、token、准备状态和游戏私密数据。
+ */
+export interface RoomSeatView {
+  seat: number;
+  role: Role;
+  name: string;
+  avatar: Avatar;
+  connected: boolean;
+  /** 仅大厅像素房使用：客户端拼的座位视图会带 id/准备/位置 */
+  id?: string;
+  ready?: boolean;
+  x?: number;
+  z?: number;
+  facing?: number;
+}
+
+/** GET /api/rooms/:code 的公开房态；seats 下标即座位号，空位为 null */
+export interface RoomPreview {
+  code: string;
+  phase: Phase;
+  maxPlayers: number;
+  hostPlays: boolean;
+  /** 房主所在座位；-1 表示房主不在桌上（例如刚被提升为大屏） */
+  hostSeat: number;
+  host: { name: string; avatar: Avatar };
+  gameId: string | null;
+  seats: (RoomSeatView | null)[];
 }
 
 export interface ChatMessage {
@@ -76,6 +117,8 @@ export interface RoomStatePayload {
   uno: UnoView | null;
   color: ColorView | null;
   draw: DrawView | null;
+  /** 新一批聚会游戏只占这一个字段，具体看 gameId */
+  party: PartyGameView | null;
 }
 
 /** 房主可改的规则，开局时生效 */
@@ -94,9 +137,20 @@ export interface DrawSettings {
   roundsPerPlayer: number;
   /** 每轮多少秒 */
   roundSeconds: number;
+  /** 房主添加的词语，追加到内置词库；空数组表示只用内置词库 */
+  customWords: string[];
 }
 
-export const DEFAULT_DRAW_SETTINGS: DrawSettings = { roundsPerPlayer: 1, roundSeconds: 80 };
+export const DEFAULT_DRAW_SETTINGS: DrawSettings = {
+  roundsPerPlayer: 1,
+  roundSeconds: 80,
+  customWords: [],
+};
+
+/** 客户端改规则时可以只带轮数/时长，自定义词保持不变 */
+export type DrawSettingsPatch = Omit<DrawSettings, "customWords"> & {
+  customWords?: string[];
+};
 
 export type YiyuMode = "talk" | "act" | "lip" | "rush";
 export type YiyuTeamId = "A" | "B";
@@ -225,6 +279,25 @@ export interface DrawGuessView {
   name: string;
   text: string;
   ok: boolean;
+  /** 答对时本轮获得的分数；答错没有 */
+  points?: number;
+}
+
+export interface DrawGuesserView {
+  playerId: string;
+  name: string;
+  /** 本轮猜对获得的分数 */
+  points: number;
+}
+
+export interface DrawResultView {
+  word: string;
+  /** 本轮按猜对顺序排列的猜词者 */
+  guessers: DrawGuesserView[];
+  /** 本轮所有猜词者都答对了 */
+  allCorrect: boolean;
+  /** 画手本轮得分（每有一人猜对 +1；全员猜对为 0） */
+  drawerPoints: number;
 }
 
 export interface DrawView {
@@ -239,7 +312,11 @@ export interface DrawView {
   scores: DrawPlayerView[];
   strokes: DrawStroke[];
   guesses: DrawGuessView[];
-  result?: { word: string; guesserName?: string; points?: number };
+  /** 本轮需要猜对的总人数（画手以外） */
+  guesserCount: number;
+  /** 本轮已猜对的玩家，按猜对顺序 */
+  correctGuessers: DrawGuesserView[];
+  result?: DrawResultView;
   lastEvent: { id: number; text: string } | null;
 }
 
@@ -296,7 +373,378 @@ export type ColorAction = {
   photo: string;
 };
 
-export type GameAction = YiyuAction | UnoAction | ColorAction | DrawAction;
+export type GameAction = YiyuAction | UnoAction | ColorAction | DrawAction | PartyGameAction;
+
+/* ------------------------------------------------------------------ *
+ * 新一批聚会游戏（party games）
+ * 共用一份通用视图/动作协议：房间状态里只放一个 party 字段，
+ * 由 gameId 区分具体游戏，避免给每个游戏都加一个顶层字段。
+ * ------------------------------------------------------------------ */
+
+export type PartyGameId =
+  | "relay"
+  | "most-likely"
+  | "undercover"
+  | "two-truths"
+  | "sync-tap"
+  | "defuse"
+  | "lockpick"
+  | "werewolf";
+
+/** 合作局用 result，对抗局用 winnerIds；全队胜利时 winnerIds 是全部参赛者 */
+export interface GameOutcome {
+  result: "win" | "lose" | "draw";
+  winnerIds: string[];
+}
+
+export interface PartyPlayerView {
+  id: string;
+  name: string;
+  avatar: Avatar;
+  connected: boolean;
+}
+
+/* ---------- 015 谁最可能 ---------- */
+
+export type MostLikelyPhase = "question" | "vote" | "reveal" | "ended";
+
+export interface MostLikelyScore {
+  playerId: string;
+  score: number;
+}
+
+export interface MostLikelyTally {
+  playerId: string;
+  votes: number;
+}
+
+export interface MostLikelyView {
+  gameId: "most-likely";
+  phase: MostLikelyPhase;
+  roundIndex: number;
+  totalRounds: number;
+  question: string;
+  deadline: number;
+  players: PartyPlayerView[];
+  votedIds: string[];
+  tally: MostLikelyTally[];
+  scores: MostLikelyScore[];
+  outcome?: GameOutcome;
+}
+
+export type MostLikelyAction = { type: "vote"; targetId: string | null };
+
+/* ---------- 014 传画接龙 ---------- */
+
+export type RelayPhase = "write" | "step" | "reveal" | "vote" | "ended";
+
+export interface RelayNode {
+  kind: "word" | "draw" | "guess";
+  ownerId: string;
+  text?: string;
+  strokes?: DrawStroke[];
+  /** 超时或掉线时占位，链继续 */
+  timeout?: boolean;
+}
+
+export interface RelayChain {
+  id: string;
+  /** 链条起点玩家，投票时按它计票 */
+  ownerId: string;
+  nodes: RelayNode[];
+}
+
+export interface RelayPrompt {
+  kind: "word" | "draw";
+  text?: string;
+  strokes?: DrawStroke[];
+}
+
+export interface RelayView {
+  gameId: "relay";
+  phase: RelayPhase;
+  stepIndex: number;
+  totalSteps: number;
+  task: "draw" | "guess" | null;
+  prompt: RelayPrompt | null;
+  deadline: number;
+  players: PartyPlayerView[];
+  submittedIds: string[];
+  reveal: RelayChain | null;
+  /** 揭晓之后所有链都公开：投票页要能看到每条链 */
+  chains?: RelayChain[];
+  revealIndex: number;
+  chainCount: number;
+  votedIds: string[];
+  voteTally: { chainId: string; votes: number }[];
+  outcome?: GameOutcome;
+}
+
+export type RelayAction =
+  | { type: "word"; text: string }
+  | {
+      type: "stroke";
+      strokeId: string;
+      points: DrawPoint[];
+      color: string;
+      width: number;
+      start: boolean;
+    }
+  | { type: "guess"; text: string }
+  | { type: "submit" }
+  | { type: "vote"; chainId: string };
+
+/* ---------- 016 谁是卧底 ---------- */
+
+export type UndercoverPhase = "word" | "describe" | "vote" | "runoff" | "tally" | "ended";
+export type UndercoverRole = "civilian" | "undercover";
+
+export interface UndercoverPlayerView extends PartyPlayerView {
+  alive: boolean;
+  /** 出局或结算后才下发 */
+  role?: UndercoverRole;
+  word?: string;
+}
+
+export interface UndercoverView {
+  gameId: "undercover";
+  phase: UndercoverPhase;
+  round: number;
+  speakerId: string | null;
+  deadline: number;
+  players: UndercoverPlayerView[];
+  /** 只发给本人 */
+  myWord?: string;
+  votedIds: string[];
+  tally: { playerId: string; votes: number }[];
+  /** 平票加投时，只有这些人可以被投 */
+  runoffIds?: string[];
+  eliminated: {
+    playerId: string;
+    name: string;
+    role: UndercoverRole;
+    word: string;
+  } | null;
+  outcome?: GameOutcome;
+}
+
+export type UndercoverAction = { type: "vote"; targetId: string | null } | { type: "next" };
+
+/* ---------- 017 两真一假 ---------- */
+
+export type TwoTruthsPhase = "write" | "vote" | "reveal" | "ended";
+
+export interface TwoTruthsReveal {
+  lieIndex: number;
+  /** 三句各自得票 */
+  votes: number[];
+  subjectPoints: number;
+  correctIds: string[];
+}
+
+export interface TwoTruthsView {
+  gameId: "two-truths";
+  phase: TwoTruthsPhase;
+  roundIndex: number;
+  subjectId: string | null;
+  lines: [string, string, string] | null;
+  deadline: number;
+  players: PartyPlayerView[];
+  submittedIds: string[];
+  votedIds: string[];
+  reveal: TwoTruthsReveal | null;
+  scores: MostLikelyScore[];
+  outcome?: GameOutcome;
+}
+
+export type TwoTruthsAction =
+  | { type: "write"; lines: [string, string, string] }
+  | { type: "vote"; index: number | null };
+
+/* ---------- 018 同一秒 ---------- */
+
+export type SyncTapPhase = "countdown" | "ready" | "window" | "result" | "ended";
+
+export interface SyncTapPlayer {
+  id: string;
+  name: string;
+  avatar: Avatar;
+  /** 相对最早一按的毫秒数；没按为 null */
+  ms: number | null;
+}
+
+export interface SyncTapView {
+  gameId: "sync-tap";
+  phase: SyncTapPhase;
+  level: number;
+  totalLevels: number;
+  thresholdMs: number;
+  deadline: number;
+  taps: SyncTapPlayer[];
+  deltaMs: number | null;
+  livesLeft: number;
+  lastError: "early" | "missing" | "spread" | null;
+  outcome?: GameOutcome;
+}
+
+export type SyncTapAction = { type: "tap" };
+
+/* ---------- 019 合作拆弹 ---------- */
+
+export type DefusePhase = "playing" | "ended";
+export type DefuseModuleType = "wire" | "sequence" | "code";
+export type WireColor = "red" | "blue" | "yellow" | "white" | "black";
+export type ButtonColor = "red" | "blue" | "yellow" | "green" | "white";
+
+export interface DefuseWireDetail {
+  wires: WireColor[];
+}
+export interface DefuseSequenceDetail {
+  buttons: ButtonColor[];
+  light: ButtonColor;
+}
+export interface DefuseCodeDetail {
+  digits: number[];
+  /** 已经拨入的位（只有持弹者能看到） */
+  entered?: number[];
+}
+
+export type DefuseDetail = DefuseWireDetail | DefuseSequenceDetail | DefuseCodeDetail;
+
+export interface DefuseModuleView {
+  id: string;
+  type: DefuseModuleType;
+  solved: boolean;
+  /** 只有持弹者能拿到实例细节 */
+  detail?: DefuseDetail;
+}
+
+export interface DefuseView {
+  gameId: "defuse";
+  phase: DefusePhase;
+  role: "holder" | "crew";
+  modules: DefuseModuleView[];
+  players: PartyPlayerView[];
+  holderId: string;
+  deadline: number;
+  strikes: number;
+  strikesAllowed: number;
+  solvedCount: number;
+  lastEvent: { id: number; text: string } | null;
+  outcome?: GameOutcome;
+}
+
+export type DefuseAction =
+  | { type: "cut"; wireIndex: number }
+  | { type: "press"; buttonIndex: number }
+  | { type: "dial"; value: number }
+  | { type: "submit" };
+
+/* ---------- 022 协作开锁 ---------- */
+
+export interface LockpickView {
+  gameId: "lockpick";
+  phase: "playing" | "ended";
+  stageIndex: number;
+  totalStages: number;
+  deadline: number;
+  players: PartyPlayerView[];
+  /** 只发给本人 */
+  clues: string[];
+  attemptsLeft: number;
+  lastGuess: number[] | null;
+  lastGuessOk: boolean | null;
+  solvedCount: number;
+  outcome?: GameOutcome;
+}
+
+export type LockpickAction = { type: "digits"; digits: number[] };
+
+/* ---------- 021 经典狼人杀 ---------- */
+
+export type WerewolfRole = "wolf" | "seer" | "witch" | "hunter" | "guard" | "villager";
+export type WerewolfTeam = "wolf" | "good";
+export type WerewolfPhase =
+  | "night"
+  | "dawn"
+  | "hunter"
+  | "lastWords"
+  | "speech"
+  | "vote"
+  | "runoff"
+  | "ended";
+export type WerewolfNightStep = "guard" | "wolf" | "witch" | "seer";
+
+export interface WerewolfPlayerView {
+  id: string;
+  /** 1 基编号，整局固定 */
+  number: number;
+  name: string;
+  avatar: Avatar;
+  alive: boolean;
+  connected: boolean;
+  /** 只有结算时才公开 */
+  role?: WerewolfRole;
+}
+
+export interface WerewolfDeathView {
+  playerId: string;
+  number: number;
+  name: string;
+}
+
+export interface WerewolfView {
+  gameId: "werewolf";
+  phase: WerewolfPhase;
+  day: number;
+  nightStep: WerewolfNightStep | null;
+  deadline: number;
+  players: WerewolfPlayerView[];
+  myRole?: WerewolfRole;
+  myTeam?: WerewolfTeam;
+  teammates?: { id: string; number: number; name: string }[];
+  /** 守卫：上一晚守了谁，用来避免连守 */
+  guardHistory?: { lastTargetId: string | null };
+  /** 女巫：剩余药量与今晚刀口（只在女巫自己的夜间步骤下发） */
+  witch?: { save: number; poison: number; victimId?: string };
+  seerResult?: { targetId: string; isWolf: boolean; day: number };
+  deaths: WerewolfDeathView[];
+  speakerId?: string;
+  votedIds: string[];
+  tally: { playerId: string; votes: number }[];
+  runoffIds?: string[];
+  reveal?: { playerId: string; number: number; role: WerewolfRole }[];
+  outcome?: GameOutcome;
+}
+
+export type WerewolfAction =
+  | { type: "guard"; targetId: string | null }
+  | { type: "wolf-kill"; targetId: string | null }
+  | { type: "witch"; action: "save" | "poison" | "none"; targetId?: string }
+  | { type: "seer"; targetId: string }
+  | { type: "hunter"; targetId: string | null }
+  | { type: "vote"; targetId: string | null }
+  | { type: "next" };
+
+export type PartyGameView =
+  | MostLikelyView
+  | RelayView
+  | UndercoverView
+  | TwoTruthsView
+  | SyncTapView
+  | DefuseView
+  | LockpickView
+  | WerewolfView;
+
+export type PartyGameAction =
+  | MostLikelyAction
+  | RelayAction
+  | UndercoverAction
+  | TwoTruthsAction
+  | SyncTapAction
+  | DefuseAction
+  | LockpickAction
+  | WerewolfAction;
 
 export type ErrorCode =
   | "PROTOCOL_ERROR"
@@ -307,6 +755,7 @@ export type ErrorCode =
   | "BAD_PHASE"
   | "NOT_HOST"
   | "RATE_LIMITED"
+  | "KICKED"
   | "REPLACED"
   | "INTERNAL";
 
@@ -323,16 +772,29 @@ export type ClientMessage =
     })
   | (Envelope & {
       type: "room.join";
-      data: { code: string; name?: string; role?: Role; token?: string; avatar?: Avatar };
+      data: {
+        code: string;
+        name?: string;
+        role?: Role;
+        token?: string;
+        avatar?: Avatar;
+        /** 入座页期望的座位；服务端可以改派 */
+        seat?: number;
+        /** 坐下即准备；只对 player 生效 */
+        ready?: boolean;
+      };
     })
   | (Envelope & { type: "room.leave"; data: Record<string, never> })
   | (Envelope & { type: "player.ready"; data: { ready: boolean } })
+  | (Envelope & { type: "player.move"; data: { x: number; z: number; facing?: number } })
   | (Envelope & { type: "player.update"; data: { name?: string; avatar?: Avatar } })
+  | (Envelope & { type: "player.kick"; data: { playerId: string } })
+  | (Envelope & { type: "room.hostplays"; data: { enabled: boolean } })
   | (Envelope & { type: "chat.send"; data: { text: string } })
   | (Envelope & { type: "game.select"; data: { gameId: string } })
   | (Envelope & {
       type: "game.settings";
-      data: { settings?: YiyuSettings; draw?: DrawSettings };
+      data: { settings?: YiyuSettings; draw?: DrawSettingsPatch };
     })
   | (Envelope & { type: "game.start"; data: Record<string, never> })
   | (Envelope & { type: "game.action"; data: { action: GameAction } })
@@ -347,6 +809,11 @@ export type ServerMessage =
     }
   | { v: 1; type: "room.created"; data: { room: Room; you: Player; token: string } }
   | { v: 1; type: "room.state"; data: RoomStatePayload }
+  | {
+      v: 1;
+      type: "player.moved";
+      data: { playerId: string; x: number; z: number; facing: number };
+    }
   | { v: 1; type: "chat.message"; data: ChatMessage }
   | {
       v: 1;

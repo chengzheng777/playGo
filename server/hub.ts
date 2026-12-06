@@ -1,18 +1,22 @@
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import { z } from "zod";
-import { isPlayableGame } from "../shared/games";
+import { checkPlayerCount, isPlayableGame } from "../shared/games";
 import {
   type Avatar,
   type ChatMessage,
   type ClientMessage,
   type ColorAction,
-  type DrawSettings,
+  type DrawSettingsPatch,
   type ErrorCode,
   type GameAction,
   isRoomCode,
   MAX_CHAT_LEN,
+  MAX_DRAW_WORD_LEN,
+  MAX_DRAW_WORDS,
   MAX_NAME_LEN,
+  MAX_PLAYERS,
+  type PartyGameAction,
   type Player,
   PROTOCOL_VERSION,
   type Role,
@@ -23,6 +27,7 @@ import {
 } from "../shared/protocol";
 import { ColorGame } from "./games/color";
 import { DrawGame } from "./games/draw";
+import { createPartyGame, isPartyGameId } from "./games/index";
 import { UnoGame } from "./games/uno";
 import { YiyuGame } from "./games/yiyu";
 import type { RoomManager, RoomRecord } from "./rooms";
@@ -38,6 +43,8 @@ interface Conn {
   rateCount: number;
   rateResetAt: number;
   lastChatAt: number;
+  /** 大厅移动节流：最多 20 次/秒 */
+  lastMoveAt: number;
 }
 
 const RATE_LIMIT_PER_SEC = 40;
@@ -67,13 +74,28 @@ const joinSchema = z.object({
   role: roleSchema.optional(),
   token: z.string().length(32).optional(),
   avatar: avatarShape.optional(),
+  seat: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_PLAYERS - 1)
+    .optional(),
+  ready: z.boolean().optional(),
 });
 const readySchema = z.object({ ready: z.boolean() });
+const moveSchema = z.object({
+  x: z.number().min(-6).max(6),
+  z: z.number().min(-6).max(6),
+  // 朝向由服务端归一化；这里只拒绝非有限值，避免客户端角度累积后被整帧判死
+  facing: z.number().finite().optional(),
+});
 const profileSchema = z.object({
   name: nameSchema.optional(),
   avatar: avatarShape.optional(),
 });
 const chatSchema = z.object({ text: z.string().trim().min(1).max(MAX_CHAT_LEN) });
+const kickSchema = z.object({ playerId: z.string().trim().min(1).max(64) });
+const hostPlaysSchema = z.object({ enabled: z.boolean() });
 const pingSchema = z.object({ t: z.number() });
 const selectGameSchema = z.object({ gameId: z.string().trim().min(1).max(32) });
 const settingsSchema = z.object({
@@ -87,6 +109,10 @@ const settingsSchema = z.object({
     .object({
       roundsPerPlayer: z.number().int().min(1).max(3),
       roundSeconds: z.number().int().min(30).max(180),
+      customWords: z
+        .array(z.string().trim().min(1).max(MAX_DRAW_WORD_LEN))
+        .max(MAX_DRAW_WORDS)
+        .optional(),
     })
     .optional(),
 });
@@ -123,6 +149,39 @@ const gameActionSchema = z.object({
       }),
       photo: z.string().min(32).max(320_000),
     }),
+    // 聚会游戏：动作类型不多，统一放在一个联合里，具体由对应引擎校验
+    z.object({ type: z.literal("word"), text: z.string().trim().min(1).max(12) }),
+    z.object({
+      type: z.literal("vote"),
+      targetId: z.string().trim().min(1).max(64).nullable().optional(),
+      chainId: z.string().trim().min(1).max(64).optional(),
+    }),
+    z.object({ type: z.literal("next") }),
+    z.object({
+      type: z.literal("write"),
+      lines: z.array(z.string().trim().min(1).max(40)).length(3),
+    }),
+    z.object({ type: z.literal("tap") }),
+    z.object({ type: z.literal("cut"), wireIndex: z.number().int().min(0).max(8) }),
+    z.object({ type: z.literal("press"), buttonIndex: z.number().int().min(0).max(8) }),
+    z.object({ type: z.literal("dial"), value: z.number().int().min(0).max(9) }),
+    z.object({ type: z.literal("submit") }),
+    z.object({
+      type: z.literal("digits"),
+      digits: z.array(z.number().int().min(0).max(9)).length(4),
+    }),
+    z.object({ type: z.literal("guard"), targetId: z.string().trim().min(1).max(64).nullable() }),
+    z.object({
+      type: z.literal("wolf-kill"),
+      targetId: z.string().trim().min(1).max(64).nullable(),
+    }),
+    z.object({
+      type: z.literal("witch"),
+      action: z.enum(["save", "poison", "none"]),
+      targetId: z.string().trim().min(1).max(64).optional(),
+    }),
+    z.object({ type: z.literal("seer"), targetId: z.string().trim().min(1).max(64) }),
+    z.object({ type: z.literal("hunter"), targetId: z.string().trim().min(1).max(64).nullable() }),
   ]),
 });
 
@@ -159,10 +218,25 @@ function parseClientMessage(raw: string): Parsed {
       if (!parsed.success) return { kind: "invalid" };
       return { kind: "ok", msg: { ...base, type: "player.ready", data: parsed.data } };
     }
+    case "player.move": {
+      const parsed = moveSchema.safeParse(msg.data);
+      if (!parsed.success) return { kind: "invalid" };
+      return { kind: "ok", msg: { ...base, type: "player.move", data: parsed.data } };
+    }
     case "player.update": {
       const parsed = profileSchema.safeParse(msg.data);
       if (!parsed.success) return { kind: "invalid" };
       return { kind: "ok", msg: { ...base, type: "player.update", data: parsed.data } };
+    }
+    case "player.kick": {
+      const parsed = kickSchema.safeParse(msg.data);
+      if (!parsed.success) return { kind: "invalid" };
+      return { kind: "ok", msg: { ...base, type: "player.kick", data: parsed.data } };
+    }
+    case "room.hostplays": {
+      const parsed = hostPlaysSchema.safeParse(msg.data);
+      if (!parsed.success) return { kind: "invalid" };
+      return { kind: "ok", msg: { ...base, type: "room.hostplays", data: parsed.data } };
     }
     case "chat.send": {
       const parsed = chatSchema.safeParse(msg.data);
@@ -222,6 +296,7 @@ export class Hub {
       rateCount: 0,
       rateResetAt: 0,
       lastChatAt: 0,
+      lastMoveAt: 0,
     };
     this.conns.set(conn.id, conn);
 
@@ -278,6 +353,7 @@ export class Hub {
       if (record.game?.tick(now)) changed = true;
       if (record.color?.tick(now)) changed = true;
       if (record.draw?.tick(now)) changed = true;
+      if (record.party?.tick(now)) changed = true;
       if (!changed) continue;
       record.version += 1;
       this.broadcast(record.room.code);
@@ -303,7 +379,19 @@ export class Hub {
     const parsed = parseClientMessage(raw);
     if (parsed.kind === "unknown") return;
     if (parsed.kind === "invalid") {
-      this.fail(conn, "PROTOCOL_ERROR", "无法解析的消息");
+      let type = "帧格式";
+      try {
+        const message = JSON.parse(raw) as { type?: unknown };
+        if (typeof message?.type === "string") type = message.type.slice(0, 32);
+      } catch {
+        /* ignore */
+      }
+      console.warn("[hub] 无法解析的消息", type);
+      this.fail(
+        conn,
+        "PROTOCOL_ERROR",
+        type === "帧格式" ? "无法解析的消息" : `无法解析的消息（${type}）`,
+      );
       return;
     }
 
@@ -322,8 +410,14 @@ export class Hub {
         return void this.leaveRoom(conn);
       case "player.ready":
         return void this.setReady(conn, parsed.msg.data.ready);
+      case "player.move":
+        return void this.movePlayer(conn, parsed.msg.data);
       case "player.update":
         return void this.setProfile(conn, parsed.msg.data);
+      case "player.kick":
+        return void this.kickPlayer(conn, parsed.msg.data.playerId);
+      case "room.hostplays":
+        return void this.setHostPlays(conn, parsed.msg.data.enabled);
       case "chat.send":
         return void this.chat(conn, parsed.msg.data.text);
       case "game.select":
@@ -367,7 +461,15 @@ export class Hub {
 
   private joinRoom(
     conn: Conn,
-    data: { code: string; name?: string; role?: Role; token?: string; avatar?: Avatar },
+    data: {
+      code: string;
+      name?: string;
+      role?: Role;
+      token?: string;
+      avatar?: Avatar;
+      seat?: number;
+      ready?: boolean;
+    },
   ): void {
     if (conn.roomCode) {
       this.replyError(conn, "BAD_PHASE", "你已经在一个房间里了");
@@ -381,7 +483,10 @@ export class Hub {
 
     const result = data.token
       ? this.rooms.reconnect(data.code, data.token)
-      : this.rooms.join(data.code, data.name ?? "", data.role ?? "player", data.avatar);
+      : this.rooms.join(data.code, data.name ?? "", data.role ?? "player", data.avatar, {
+          seat: data.seat,
+          ready: data.ready,
+        });
 
     if (!result.ok) {
       if (result.error === "ROOM_NOT_FOUND" || result.error === "BAD_TOKEN") {
@@ -410,6 +515,9 @@ export class Hub {
     result.record.uno?.setConnected(result.player.id, true);
     result.record.color?.setConnected(result.player.id, true);
     result.record.draw?.setConnected(result.player.id, true);
+    const isScreen = result.player.role !== "player";
+    result.record.game?.setScreen(result.player.id, isScreen);
+    result.record.color?.setScreen(result.player.id, isScreen);
     this.send(conn, this.stateFor(result.record, result.player));
     this.broadcast(data.code);
   }
@@ -434,6 +542,30 @@ export class Hub {
     if (!roomCode || !playerId) return;
     if (!this.rooms.setReady(roomCode, playerId, ready)) return;
     this.broadcast(roomCode);
+  }
+
+  /** 大厅像素房的位置是装饰性的，服务端只做边界校验和节流，不参与游戏规则 */
+  private movePlayer(conn: Conn, data: { x: number; z: number; facing?: number }): void {
+    const { roomCode, playerId } = conn;
+    if (!roomCode || !playerId) return;
+    const record = this.rooms.get(roomCode);
+    const player = record?.room.players.find((item) => item.id === playerId);
+    if (!record || !player) return;
+    if (record.room.phase !== "lobby" || player.role === "spectator") return;
+    const now = Date.now();
+    if (now - conn.lastMoveAt < 50) return;
+    conn.lastMoveAt = now;
+
+    player.x = Math.round(Math.min(5.2, Math.max(-5.2, data.x)) * 100) / 100;
+    player.z = Math.round(Math.min(4.2, Math.max(-4.2, data.z)) * 100) / 100;
+    const facing = data.facing ?? player.facing ?? 0;
+    player.facing = Math.round(Math.atan2(Math.sin(facing), Math.cos(facing)) * 100) / 100;
+    record.lastActiveAt = now;
+    this.broadcastRaw(roomCode, {
+      v: 1,
+      type: "player.moved",
+      data: { playerId: playerId, x: player.x, z: player.z, facing: player.facing },
+    });
   }
 
   private setProfile(conn: Conn, data: { name?: string; avatar?: Avatar }): void {
@@ -461,6 +593,57 @@ export class Hub {
     record.version += 1;
     record.lastActiveAt = Date.now();
     this.broadcast(roomCode);
+  }
+
+  /** 房主移出玩家：仅大厅，token 立即失效，被移出者的连接收到 KICKED 后关闭 */
+  private kickPlayer(conn: Conn, playerId: string): void {
+    const record = this.roomOf(conn);
+    if (!record) {
+      this.replyError(conn, "ROOM_NOT_FOUND", "房间已失效，请重新创建");
+      return;
+    }
+    if (!this.isHost(conn, record)) return;
+    if (record.room.phase !== "lobby") {
+      this.replyError(conn, "BAD_PHASE", "游戏进行中不能移出玩家，先结束本局");
+      return;
+    }
+    if (playerId === record.room.hostId || playerId === conn.playerId) {
+      this.replyError(conn, "BAD_PHASE", "不能移出房主");
+      return;
+    }
+    const player = record.room.players.find((item) => item.id === playerId);
+    if (!player) {
+      this.replyError(conn, "BAD_PHASE", "玩家不在房间里");
+      return;
+    }
+
+    this.clearRemovalTimer(record.room.code, playerId);
+    for (const target of this.conns.values()) {
+      if (target.roomCode !== record.room.code || target.playerId !== playerId) continue;
+      // 先解绑，避免关闭连接时又把这个玩家标记成掉线/安排清理
+      target.roomCode = undefined;
+      target.playerId = undefined;
+      this.fail(target, "KICKED", "你被房主移出房间");
+    }
+
+    this.rooms.removePlayer(record.room.code, playerId);
+    this.broadcast(record.room.code);
+  }
+
+  /** 房主切换是否参赛：仅大厅，参赛后自动 ready 并进入参赛名单 */
+  private setHostPlays(conn: Conn, enabled: boolean): void {
+    const record = this.roomOf(conn);
+    if (!record) {
+      this.replyError(conn, "ROOM_NOT_FOUND", "房间已失效，请重新创建");
+      return;
+    }
+    if (!this.isHost(conn, record)) return;
+    if (record.room.phase !== "lobby") {
+      this.replyError(conn, "BAD_PHASE", "游戏进行中不能切换房主参赛");
+      return;
+    }
+    this.rooms.setHostPlays(record.room.code, enabled);
+    this.broadcast(record.room.code);
   }
 
   private chat(conn: Conn, text: string): void {
@@ -509,7 +692,10 @@ export class Hub {
     this.broadcast(record.room.code);
   }
 
-  private setSettings(conn: Conn, data: { settings?: YiyuSettings; draw?: DrawSettings }): void {
+  private setSettings(
+    conn: Conn,
+    data: { settings?: YiyuSettings; draw?: DrawSettingsPatch },
+  ): void {
     const record = this.roomOf(conn);
     if (!record) {
       this.replyError(conn, "ROOM_NOT_FOUND", "房间已失效，请重新创建");
@@ -521,7 +707,14 @@ export class Hub {
       return;
     }
     if (data.settings) this.rooms.setSettings(record.room.code, data.settings);
-    if (data.draw) this.rooms.setDrawSettings(record.room.code, data.draw);
+    if (data.draw) {
+      this.rooms.setDrawSettings(record.room.code, {
+        ...record.drawSettings,
+        roundsPerPlayer: data.draw.roundsPerPlayer,
+        roundSeconds: data.draw.roundSeconds,
+        customWords: data.draw.customWords ?? record.drawSettings.customWords,
+      });
+    }
     this.broadcast(record.room.code);
   }
 
@@ -537,7 +730,8 @@ export class Hub {
       record.game?.phase === "ended" ||
       record.uno?.phase === "ended" ||
       record.color?.phase === "ended" ||
-      record.draw?.phase === "ended";
+      record.draw?.phase === "ended" ||
+      record.party?.phase === "ended";
     if (record.room.phase === "playing" && !ended) {
       this.replyError(conn, "BAD_PHASE", "游戏已经开始了");
       return;
@@ -547,29 +741,52 @@ export class Hub {
       return;
     }
 
-    // 房主是大屏 / 主持人，不参赛；队伍只由手机玩家组成
-    const participants = record.room.players.filter((player) => player.id !== record.room.hostId);
+    // 参赛者是 role=player 的在线玩家；房主参赛时也包含房主
+    const participants = record.room.players.filter((player) => player.role === "player");
     const connected = participants.filter((player) => player.connected);
-    if (connected.length < 2) {
-      this.replyError(conn, "BAD_PHASE", "至少需要 2 名玩家（房主是大屏，不参赛）");
+    const countError = checkPlayerCount(record.gameId, connected.length);
+    if (countError) {
+      this.replyError(conn, "BAD_PHASE", countError);
       return;
     }
     const notReady = connected.filter((player) => !player.ready);
     if (!ended && notReady.length > 0) {
-      this.replyError(conn, "BAD_PHASE", `还有 ${notReady.length} 人没准备`);
+      this.replyError(
+        conn,
+        "BAD_PHASE",
+        `还有 ${notReady.length} 人没准备，房主可以先移出未准备的玩家`,
+      );
       return;
     }
 
-    if (record.gameId === "uno") {
-      record.uno = new UnoGame(participants, Date.now());
+    // 大屏（独立观战席或未参赛房主）只做展示，不进入参赛名单
+    const screenIds = record.room.players
+      .filter((player) => player.role !== "player" && player.connected)
+      .map((player) => player.id);
+
+    if (isPartyGameId(record.gameId)) {
+      const party = createPartyGame(record.gameId, connected, Date.now());
+      if (!party) {
+        this.replyError(conn, "BAD_PHASE", "这个游戏还没做好");
+        return;
+      }
+      record.party = party;
+      record.game = null;
+      record.uno = null;
+      record.color = null;
+      record.draw = null;
+    } else if (record.gameId === "uno") {
+      record.uno = new UnoGame(connected, Date.now());
       record.game = null;
       record.color = null;
       record.draw = null;
+      record.party = null;
     } else if (record.gameId === "color") {
       record.color = new ColorGame(
-        record.room.players,
+        connected,
         {
           hostId: record.room.hostId,
+          screenIds,
           rounds: 3,
           shootSeconds: 40,
         },
@@ -578,24 +795,29 @@ export class Hub {
       record.game = null;
       record.uno = null;
       record.draw = null;
+      record.party = null;
     } else if (record.gameId === "draw") {
-      record.draw = new DrawGame(
-        record.room.players,
-        { hostId: record.room.hostId, ...record.drawSettings },
-        Date.now(),
-      );
+      // 离线玩家不进入本局，也不占画手轮次
+      record.draw = new DrawGame(connected, { ...record.drawSettings }, Date.now());
       record.game = null;
       record.uno = null;
       record.color = null;
+      record.party = null;
     } else {
       record.game = new YiyuGame(
-        record.room.players,
-        { ...record.settings, hostId: record.room.hostId },
+        connected,
+        {
+          ...record.settings,
+          hostId: record.room.hostId,
+          hostPlays: record.room.hostPlays,
+          screenIds,
+        },
         Date.now(),
       );
       record.uno = null;
       record.color = null;
       record.draw = null;
+      record.party = null;
     }
     record.room.phase = "playing";
     record.version += 1;
@@ -608,7 +830,9 @@ export class Hub {
 
     const now = Date.now();
     let changed = false;
-    if (record.game) {
+    if (record.party) {
+      changed = record.party.action(conn.playerId, action as PartyGameAction, now);
+    } else if (record.game) {
       changed = record.game.action(conn.playerId, action as YiyuAction, now);
     } else if (record.uno) {
       changed = record.uno.action(conn.playerId, action as UnoAction, now);
@@ -650,7 +874,13 @@ export class Hub {
     record.uno = null;
     record.color = null;
     record.draw = null;
+    record.party = null;
     for (const player of record.room.players) player.ready = false;
+    // 房主参赛是房间规则，不是一次性的准备动作；回大厅后保持参赛并自动 ready
+    if (record.room.hostPlays) {
+      const host = record.room.players.find((player) => player.id === record.room.hostId);
+      if (host) host.ready = true;
+    }
     record.version += 1;
     this.broadcast(record.room.code);
   }
@@ -670,6 +900,7 @@ export class Hub {
     record.uno?.setConnected(playerId, false);
     record.color?.setConnected(playerId, false);
     record.draw?.setConnected(playerId, false);
+    record.party?.setConnected(playerId, false);
     record.version += 1;
     this.broadcast(roomCode);
     this.scheduleRemoval(roomCode, playerId);
@@ -731,11 +962,15 @@ export class Hub {
         serverTime: Date.now(),
         gameId: record.gameId,
         settings: { ...record.settings },
-        drawSettings: { ...record.drawSettings },
+        drawSettings: {
+          ...record.drawSettings,
+          customWords: [...record.drawSettings.customWords],
+        },
         game: record.game?.viewFor(player.id) ?? null,
         uno: record.uno?.viewFor(player.id) ?? null,
         color: record.color?.viewFor(player.id) ?? null,
         draw: record.draw?.viewFor(player.id) ?? null,
+        party: record.party?.viewFor(player.id) ?? null,
       },
     };
   }

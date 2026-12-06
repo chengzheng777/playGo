@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { GAME_CATALOG, getGameMeta } from "../../shared/games";
 import type { RoomSummary } from "../../shared/protocol";
+import { DeviceSettings } from "../components/DeviceSettings";
 import { ProfileBar } from "../components/ProfileBar";
 import { ProfileEditor } from "../components/ProfileEditor";
 import { useMediaQuery } from "../lib/useMediaQuery";
@@ -27,6 +28,7 @@ export function HomeView() {
   const [createOpen, setCreateOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const loadRooms = useCallback(async () => {
     try {
@@ -110,7 +112,7 @@ export function HomeView() {
                 <button
                   className="btn btn-mini"
                   disabled={full || playing || state.busy}
-                  onClick={() => store.joinRoom(room.code, profileName)}
+                  onClick={() => store.openJoinScene(room.code)}
                 >
                   {playing ? "游戏中" : full ? "已满" : "加入"}
                 </button>
@@ -170,7 +172,18 @@ export function HomeView() {
         <p className="brand-sub">一台电脑开房，手机扫码入局</p>
       </header>
 
-      <ProfileBar onEdit={() => setProfileOpen(true)} />
+      <div className="home-tools">
+        <ProfileBar onEdit={() => setProfileOpen(true)} />
+        <button
+          type="button"
+          className="btn btn-ghost btn-mini home-settings"
+          onClick={() => setSettingsOpen(true)}
+          aria-label="设置与设备检测"
+          title="设置与设备检测"
+        >
+          ⚙️
+        </button>
+      </div>
 
       {isMobile ? (
         <>
@@ -223,7 +236,7 @@ export function HomeView() {
               <button
                 className="btn"
                 disabled={code.length !== 4 || state.busy}
-                onClick={() => store.joinRoom(code, profileName)}
+                onClick={() => store.openJoinScene(code)}
               >
                 加入
               </button>
@@ -305,7 +318,7 @@ export function HomeView() {
               disabled={code.length !== 4 || state.busy}
               onClick={() => {
                 setJoinOpen(false);
-                store.joinRoom(code, profileName);
+                store.openJoinScene(code);
               }}
             >
               加入
@@ -334,6 +347,8 @@ export function HomeView() {
           </div>
         </div>
       )}
+
+      <DeviceSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );
 }
