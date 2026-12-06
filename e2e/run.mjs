@@ -990,6 +990,46 @@ async function main() {
     await host.call("Page.navigate", { url: BASE });
     await waitFor(host, "!!document.querySelector('.game-card')");
 
+    await click(host, ".home-settings");
+    check(
+      "首页可以打开设置 · 设备检测",
+      Boolean(await waitFor(host, "!!document.querySelector('.device-settings')")),
+    );
+    check(
+      "设备检测列出能力项",
+      (await evaluate(host, "document.querySelectorAll('.device-settings .cap-row').length")) >= 10,
+    );
+    check(
+      "设备检测有可操作的测试项",
+      (await evaluate(host, "document.querySelectorAll('.device-settings .test-row').length")) >= 4,
+    );
+    await sleep(300);
+    await screenshot(host, "e2e-device-settings");
+    await evaluate(
+      host,
+      `[...document.querySelectorAll(".look-switch button")].find((button) =>
+        button.textContent.includes("像素"),
+      )?.click()`,
+    );
+    check(
+      "设置里可以切外观",
+      (await evaluate(host, `localStorage.getItem("playgo:look") === "pixel"`)) === true,
+    );
+    await evaluate(
+      host,
+      `[...document.querySelectorAll(".look-switch button")].find((button) =>
+        button.textContent.includes("糖果客厅"),
+      )?.click()`,
+    );
+    await evaluate(
+      host,
+      "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+    );
+    check(
+      "设备检测可以 Esc 关闭",
+      Boolean(await waitFor(host, "!document.querySelector('.device-settings')")),
+    );
+
     let code = null;
     for (let attempt = 0; attempt < 6 && !code; attempt++) {
       await clickByText(host, "创建「");
