@@ -10,6 +10,7 @@ import { lens } from './lens'
 import { ART, mobile } from './load'
 import { paint, spriteTexture, typeAtlas, workshop } from './paint'
 import { particles } from './particles'
+import { createSnow, decorateKeys, restoreKeys } from './xmas'
 import { runner } from './runner'
 import { sky, skyline } from './sky'
 import { stormfront } from './storm'
@@ -47,7 +48,10 @@ function stroke(age) {
     release = Math.max(0, age - 0.086)
   return down * down * (3 - 2 * down) * Math.exp(-23 * release) * Math.cos(32 * release)
 }
-export async function view(canvas) {
+export async function view(canvas, options = {}) {
+  const xmas = !!options.xmas
+  if (xmas) decorateKeys()
+  else restoreKeys()
   const render = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -121,7 +125,7 @@ export async function view(canvas) {
   uniforms.rainGlass.value = puddle.texture
   let wetTime = -10
   const shapes = workshop(),
-    rabbit = runner(shapes, actor),
+    rabbit = runner(shapes, actor, xmas),
     fx = particles(scene)
   casts.overrideMaterial = new T.MeshBasicMaterial({ color: 0x000000, side: T.DoubleSide })
   casts.add(rabbit.root)
@@ -134,7 +138,7 @@ export async function view(canvas) {
   const ghost = runner(shapes, ice)
   scene.add(ghost.root)
   // 多人：最多再放 7 个玩家角色，位置每帧由调用方给（大屏/手机都用得上）
-  const peers = Array.from({ length: 7 }, () => runner(shapes, actor))
+  const peers = Array.from({ length: 7 }, () => runner(shapes, actor, xmas))
   for (const peer of peers) {
     peer.root.visible = false
     scene.add(peer.root)
@@ -298,6 +302,7 @@ export async function view(canvas) {
   const interiors = halls(scene, uniforms)
   const stars = (i, x, y, z, ...more) => fx.point(i, x, y + (onCourse ? elevation(-z) : 0), z, ...more)
   const storm = stormfront(scene, stars, uniforms, mobile)
+  const flakes = xmas ? createSnow(scene) : null
 
   let region = -1,
     quality = 1
@@ -740,6 +745,7 @@ export async function view(canvas) {
     lamp.updateMatrixWorld()
     uniforms.shadowMat.value.multiplyMatrices(lamp.projectionMatrix, lamp.matrixWorldInverse)
     fx.update(p, t, dt, render.domElement.height, save.less)
+    if (flakes) flakes.update(p, dt)
     weather(p, t, dt, region, quality * (mobile ? 0.69 : 1), save.less, uniforms.storm.value)
     if (t - probeTime > (mobile ? 0.51 : 0.195) || reset) {
       probeTime = t

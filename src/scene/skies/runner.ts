@@ -3,9 +3,10 @@
 // @ts-nocheck
 import * as T from 'three'
 import { clamp, lerp } from '../../../shared/skies/course'
+import { santaHat } from './xmas'
 
 const { sin, cos } = Math
-export function runner(shapes, material) {
+export function runner(shapes, material, hat = false) {
   const root = new T.Group(),
     body = new T.Group(),
     rig = {}
@@ -85,6 +86,17 @@ export function runner(shapes, material) {
     }
   }
   const scarves = [ribbon(0), ribbon(1)]
+  if (hat) {
+    rig.Head.updateWorldMatrix(true, false)
+    const box = new T.Box3().setFromObject(rig.Head)
+    const size = new T.Vector3()
+    box.getSize(size)
+    const at = new T.Vector3()
+    rig.Head.getWorldPosition(at)
+    const cap = santaHat(size.x > 0.05 ? size.x : 0.34)
+    cap.position.set(0, box.max.y - at.y - size.y * 0.06, 0)
+    rig.Head.add(cap)
+  }
   let resting = 0,
     look = 0,
     stride = 0,
@@ -307,4 +319,3 @@ export function runner(shapes, material) {
   }
   return { root, pose }
 }
-

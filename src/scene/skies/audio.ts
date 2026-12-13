@@ -2,6 +2,7 @@
 // Only the module boundary was changed (imports, canvas/ART injection); rendering logic is untouched.
 // @ts-nocheck
 import { ART } from "./load";
+import { xmasScore } from "./xmas";
 
 const score = [
   [38, 57, 62, 66, 73, 78, 0, 76, 74, 0, 69],
@@ -22,7 +23,7 @@ const score = [
   [38, 57, 62, 66, 69, 74, 0, 0, 0, 0, 0],
 ]
 const voices = { piano: [40, 62], wood: [55, 65], bell: [71, 81], harp: [55, 62, 69, 76] }
-export function sound(u) {
+export function sound(u, xmas = false) {
   let ctx,
     master,
     keys,
@@ -161,7 +162,8 @@ export function sound(u) {
   function pulse(time, zone) {
     let bar = Math.floor(beat / 6) % 16,
       k = beat % 6
-    const b = score[(bar + [0, 8, 4][zone]) % 16]
+    const book = xmas ? xmasScore : score
+    const b = book[(bar + [0, 8, 4][zone]) % 16]
     const velocity = 0.71 + energy * 0.35
     harmony = b
     const tongue = zone === 1 ? 'wood' : zone === 2 ? 'bell' : 'harp'
@@ -188,6 +190,8 @@ export function sound(u) {
     }
     if (energy > 0.56 && (k === 0 || k === 3 || (k === 5 && bar % 2 === 1)))
       play('wood', b[k === 0 ? 0 : k === 3 ? 1 : 2] + (k === 0 ? 12 : 0), time, 0.027, 0.03, 0.23)
+    if (xmas && (k === 0 || k === 3))
+      play('bell', 88, time, 0.011, 0.28, 0.55)
     beat++
   }
 

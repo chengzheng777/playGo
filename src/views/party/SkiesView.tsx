@@ -67,6 +67,31 @@ function clock(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
+/** 圣诞皮肤：默认 12 月开启，用户点 🎄 会记住选择 */
+function readXmas(): boolean {
+  try {
+    const stored = localStorage.getItem("skies:xmas");
+    if (stored === "1") return true;
+    if (stored === "0") return false;
+  } catch {
+    /* 隐私模式读不到 localStorage 也不影响玩 */
+  }
+  return new Date().getMonth() === 11;
+}
+
+function useXmas(): [boolean, (value: boolean) => void] {
+  const [on, setOn] = useState(readXmas);
+  const set = (value: boolean) => {
+    setOn(value);
+    try {
+      localStorage.setItem("skies:xmas", value ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  };
+  return [on, set];
+}
+
 /** 同一条赛道上并排站：以「自己/跟拍对象」为基准给其他玩家一个横向偏移，免得完全重叠 */
 function laneOffset(index: number, anchor: number): number {
   return clamp((index - anchor) * 0.7, -1.4, 1.4);
@@ -104,6 +129,7 @@ function SkiesPhone({
   const [loading, setLoading] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [xmas, setXmas] = useXmas();
 
   const racing = view.phase === "race" && !!me && !me.eliminated;
   frameRef.current = frame;
@@ -304,7 +330,7 @@ function SkiesPhone({
 
     void (async () => {
       try {
-        scene = await createSkiesScene(canvas, u);
+        scene = await createSkiesScene(canvas, u, { xmas });
       } catch (cause) {
         console.error(cause);
         setError("3D 资源加载失败，检查网络后重试");
@@ -335,7 +361,7 @@ function SkiesPhone({
       touch.current.y = 0;
       touch.current.jump = false;
     };
-  }, [racing, view.round, view.stage, youId]);
+  }, [racing, view.round, view.stage, youId, xmas]);
 
   const countdown =
     view.deadline === null ? 0 : Math.max(0, Math.ceil((view.deadline - now) / 1000));
@@ -393,6 +419,15 @@ function SkiesPhone({
           }}
         >
           {muted ? "🔇" : "🔊"}
+        </button>
+        <button
+          type="button"
+          className={`skies-icon${xmas ? " on" : ""}`}
+          onClick={() => {
+            setXmas(!xmas);
+          }}
+        >
+          🎄
         </button>
       </div>
 
@@ -487,6 +522,7 @@ function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState 
   const [focusId, setFocusId] = useState<string | null>(null);
   const [free, setFree] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [xmas, setXmas] = useXmas();
   const racing = view.phase === "race";
 
   const alive = view.players.filter((player) => !player.eliminated);
@@ -558,7 +594,7 @@ function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState 
 
     void (async () => {
       try {
-        scene = await createSkiesScene(canvas, save);
+        scene = await createSkiesScene(canvas, save, { xmas });
       } catch (cause) {
         console.error(cause);
         setError("3D 资源加载失败");
@@ -578,7 +614,7 @@ function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState 
       cancelAnimationFrame(raf);
       scene?.dispose();
     };
-  }, [racing, view.stage]);
+  }, [racing, view.stage, xmas]);
 
   const ranked = [...view.players]
     .filter((player) => !player.eliminated)
@@ -673,6 +709,15 @@ function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState 
           ))}
           <div className="skies-cam-row">
             <span className="skies-hint">点名字跟拍某人</span>
+            <button
+              type="button"
+              className={`skies-icon${xmas ? " on" : ""}`}
+              onClick={() => {
+                setXmas(!xmas);
+              }}
+            >
+              🎄
+            </button>
             <button
               type="button"
               className={`skies-icon${free ? " on" : ""}`}

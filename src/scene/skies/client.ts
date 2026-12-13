@@ -64,9 +64,13 @@ export function loadSkiesAssets(): Promise<void> {
   return pending;
 }
 
-export async function createSkiesScene(canvas: HTMLCanvasElement, save: unknown): Promise<SkiesScene> {
+export async function createSkiesScene(
+  canvas: HTMLCanvasElement,
+  save: unknown,
+  options: { xmas?: boolean } = {},
+): Promise<SkiesScene> {
   await loadSkiesAssets();
-  const scene = await view(canvas);
+  const scene = await view(canvas, { xmas: Boolean(options.xmas) });
   return {
     draw: scene.draw,
     resize: scene.resize,
@@ -75,7 +79,7 @@ export async function createSkiesScene(canvas: HTMLCanvasElement, save: unknown)
     get resized() {
       return scene.resized;
     },
-    audio: sound(save),
+    audio: sound(save, Boolean(options.xmas)),
     mobile,
   };
 }
