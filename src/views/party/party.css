@@ -962,3 +962,180 @@
   font-size: 12px;
   color: #cfdae6;
 }
+
+/* ---------- 026 键盘天空竞速 ---------- */
+
+.skies-main {
+  gap: 10px;
+}
+
+.skies-stage {
+  position: relative;
+  flex: 1;
+  min-height: 46vh;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #0d2b26;
+}
+
+.skies-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.skies-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #dff6ff;
+}
+
+.skies-cover b {
+  font-size: 26px;
+}
+
+.skies-cover span {
+  font-size: 13px;
+  color: rgba(223, 246, 255, 0.65);
+}
+
+.skies-hud {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #eafcff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.skies-deaths {
+  color: #ffd479;
+}
+
+.skies-pad {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.65);
+  touch-action: none;
+}
+
+.skies-jump {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 212, 121, 0.92);
+  color: #2b2410;
+  font-weight: 800;
+  font-size: 18px;
+  touch-action: none;
+}
+
+.skies-jump:active {
+  transform: scale(0.95);
+}
+
+.skies-banner {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+}
+
+.skies-banner.warn {
+  color: #ffd479;
+}
+
+.skies-board {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skies-board.big .skies-row {
+  padding: 10px 12px;
+  font-size: 18px;
+}
+
+.skies-board.compact {
+  font-size: 12px;
+}
+
+.skies-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.skies-row.mine {
+  outline: 1px solid var(--accent);
+}
+
+.skies-row.out {
+  opacity: 0.45;
+}
+
+.skies-name {
+  min-width: 4.5em;
+  font-weight: 600;
+}
+
+.skies-tag {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.skies-tag.warn {
+  color: #ff9b6a;
+}
+
+.skies-time {
+  font-variant-numeric: tabular-nums;
+  color: #ffd479;
+}
+
+.skies-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.skies-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #7dd3fc, #ffd479);
+}
+
+.skies-score {
+  min-width: 3.2em;
+  text-align: right;
+  color: var(--muted);
+}

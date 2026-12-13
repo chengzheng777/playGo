@@ -361,9 +361,12 @@ const sweeper = setInterval(() => {
   sweepPreviewHits();
 }, 30_000);
 const gameTicker = setInterval(() => hub.tickGames(), 500);
+/** 键盘天空的实时位置帧：10Hz，仅对正在比赛的房间生效 */
+const frameTicker = setInterval(() => hub.tickFrames(), 100);
 heartbeat.unref();
 sweeper.unref();
 gameTicker.unref();
+frameTicker.unref();
 
 server.listen(port, bindHost, () => {
   const urls = visibleLanUrls();

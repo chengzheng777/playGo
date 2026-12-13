@@ -3,6 +3,7 @@ import { DefuseGameView } from "./DefuseView";
 import { LockpickGameView } from "./LockpickView";
 import { MostLikelyGameView } from "./MostLikelyView";
 import { RelayGameView } from "./RelayView";
+import { SkiesGameView } from "./SkiesView";
 import { SyncTapGameView } from "./SyncTapView";
 import { TwoTruthsGameView } from "./TwoTruthsView";
 import { UndercoverGameView } from "./UndercoverView";
@@ -30,6 +31,8 @@ export function PartyGameView() {
       return <LockpickGameView view={party} />;
     case "werewolf":
       return <WerewolfGameView view={party} />;
+    case "skies":
+      return <SkiesGameView view={party} />;
     default:
       return null;
   }

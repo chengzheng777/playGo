@@ -6,10 +6,16 @@
  *
  * 环境变量 BASE 可改地址，默认 http://localhost:8787
  */
+import { readFileSync } from "node:fs";
 import WebSocket from "ws";
 
 const BASE = process.env.BASE ?? "http://localhost:8787";
 const WS_URL = `${BASE.replace(/^http/, "ws")}/ws`;
+/** 026 键盘天空：一次通关的输入日志（第 1 关，约 7 秒），服务端必须能重放出同样的成绩 */
+const SKIES_LOG = readFileSync(
+  new URL("../tests/fixtures/skies-stage0.txt", import.meta.url),
+  "utf8",
+).trim();
 
 let passed = 0;
 const failures = [];
@@ -859,6 +865,78 @@ async function main() {
     "狼人杀身份只发本人",
     Boolean(wwView.myRole) && wwView.players.every((player) => player.role === undefined),
   );
+  // ---------- 026 键盘天空：进度帧 + 重放校验 ----------
+  const skHost = new Client("天空大屏");
+  await skHost.connect();
+  skHost.send("room.create", { name: "SkyHost", role: "screen" });
+  const skCreated = await skHost.next((m) => m.type === "room.created");
+  const skCode = skCreated.data.room.code;
+
+  const skA = new Client("天空A");
+  await skA.connect();
+  skA.send("room.join", { code: skCode, name: "SkyA", role: "player" });
+  await skA.next((m) => m.type === "room.state");
+
+  const skB = new Client("天空B");
+  await skB.connect();
+  skB.send("room.join", { code: skCode, name: "SkyB", role: "player" });
+  await skB.next((m) => m.type === "room.state");
+
+  skA.send("player.ready", { ready: true });
+  skB.send("player.ready", { ready: true });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  skHost.send("game.select", { gameId: "skies" });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  skHost.send("game.start", {});
+
+  const skStart = await skHost.next(
+    (m) => m.type === "room.state" && m.data.party?.gameId === "skies",
+  );
+  check("键盘天空开局", skStart.data.party.phase === "countdown");
+  check("键盘天空视图不含输入日志", !JSON.stringify(skStart.data.party).includes("log"));
+
+  const skRace = await skHost.next(
+    (m) => m.type === "room.state" && m.data.party?.phase === "race",
+    12_000,
+  );
+  check("键盘天空倒计时后进入比赛", skRace.data.party.phase === "race");
+
+  // 10Hz 上报：连发 3 条不应触发限流
+  for (let seq = 1; seq <= 3; seq += 1) {
+    skA.send("skies.progress", { round: 1, seq, s: seq * 4, x: 0, y: 0, finished: false });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const skFrame = await skHost.next((m) => m.type === "skies.frame", 4_000);
+  check("键盘天空推送位置帧", Array.isArray(skFrame.data.players));
+
+  skA.send("game.action", {
+    action: { type: "skies.finish", round: 1, time: 7.008, log: SKIES_LOG },
+  });
+  const skDone = await skHost.next(
+    (m) => m.type === "room.state" && m.data.party?.players?.some((p) => p.finished),
+    10_000,
+  );
+  const skPlayer = skDone.data.party.players.find((player) => player.name === "SkyA");
+  check(
+    "键盘天空重放算出成绩",
+    Math.abs((skPlayer?.time ?? 0) - 7.008) < 0.05,
+    String(skPlayer?.time),
+  );
+  check("键盘天空冲线后有名次", typeof skPlayer?.place === "number");
+
+  skB.send("game.action", {
+    action: { type: "skies.finish", round: 1, time: 0.5, log: SKIES_LOG },
+  });
+  const skCheat = await skHost.next(
+    (m) => m.type === "room.state" && m.data.party?.players?.some((p) => p.invalid),
+    8_000,
+  );
+  check("键盘天空伪造用时判无效", Boolean(skCheat.data.party.players.find((p) => p.invalid)));
+
+  skHost.close();
+  skA.close();
+  skB.close();
+
   wwHost.close();
   for (const client of wwGuests) client.close();
   partyHost.close();

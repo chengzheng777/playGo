@@ -389,7 +389,8 @@ export type PartyGameId =
   | "sync-tap"
   | "defuse"
   | "lockpick"
-  | "werewolf";
+  | "werewolf"
+  | "skies";
 
 /** 合作局用 result，对抗局用 winnerIds；全队胜利时 winnerIds 是全部参赛者 */
 export interface GameOutcome {
@@ -726,6 +727,62 @@ export type WerewolfAction =
   | { type: "vote"; targetId: string | null }
   | { type: "next" };
 
+/* ---------- 026 键盘天空竞速 ---------- */
+
+export type SkiesPhase = "countdown" | "race" | "result" | "ended";
+
+export interface SkiesPlayerView {
+  id: string;
+  name: string;
+  avatar: Avatar;
+  connected: boolean;
+  /** 本关进度 0..1，仅用于展示与排行 */
+  progress: number;
+  /** 本轮成绩；未完成或进行中为 null */
+  time: number | null;
+  /** 本轮名次；结算前为 null */
+  place: number | null;
+  finished: boolean;
+  /** 重放校验失败：名次排在正常玩家之后 */
+  invalid: boolean;
+  eliminated: boolean;
+  /** 累计名次分 */
+  score: number;
+}
+
+export interface SkiesView {
+  gameId: "skies";
+  phase: SkiesPhase;
+  round: number;
+  totalRounds: number;
+  /** 本轮关卡下标 0..14 */
+  stage: number;
+  stageName: string;
+  stageLength: number;
+  /** 本轮开始 / 结束的服务端时间戳 */
+  startedAt: number | null;
+  deadline: number | null;
+  players: SkiesPlayerView[];
+  you: {
+    id: string;
+    progress: number;
+    time: number | null;
+    place: number | null;
+    eliminated: boolean;
+    score: number;
+  };
+  outcome?: GameOutcome;
+}
+
+export type SkiesAction = {
+  type: "skies.finish";
+  round: number;
+  /** 客户端自己计的用时（秒） */
+  time: number;
+  /** 每 1/120 秒一个字节的输入日志，base64 */
+  log: string;
+};
+
 export type PartyGameView =
   | MostLikelyView
   | RelayView
@@ -734,7 +791,8 @@ export type PartyGameView =
   | SyncTapView
   | DefuseView
   | LockpickView
-  | WerewolfView;
+  | WerewolfView
+  | SkiesView;
 
 export type PartyGameAction =
   | MostLikelyAction
@@ -744,7 +802,8 @@ export type PartyGameAction =
   | SyncTapAction
   | DefuseAction
   | LockpickAction
-  | WerewolfAction;
+  | WerewolfAction
+  | SkiesAction;
 
 export type ErrorCode =
   | "PROTOCOL_ERROR"
@@ -799,6 +858,10 @@ export type ClientMessage =
   | (Envelope & { type: "game.start"; data: Record<string, never> })
   | (Envelope & { type: "game.action"; data: { action: GameAction } })
   | (Envelope & { type: "game.back"; data: Record<string, never> })
+  | (Envelope & {
+      type: "skies.progress";
+      data: { round: number; seq: number; s: number; x: number; y: number; finished: boolean };
+    })
   | (Envelope & { type: "ping"; data: { t: number } });
 
 export type ServerMessage =
@@ -827,6 +890,14 @@ export type ServerMessage =
       };
     }
   | { v: 1; type: "draw.clear"; data: Record<string, never> }
+  | {
+      v: 1;
+      type: "skies.frame";
+      data: {
+        round: number;
+        players: { id: string; s: number; x: number; y: number; finished: boolean }[];
+      };
+    }
   | { v: 1; type: "pong"; data: { t: number; serverTime: number } }
   | { v: 1; type: "ack"; data: { id: string } }
   | { v: 1; type: "error"; data: { code: ErrorCode; message: string; fatal?: boolean } };

@@ -15,7 +15,8 @@ export type GameId =
   | "sync-tap"
   | "defuse"
   | "lockpick"
-  | "werewolf";
+  | "werewolf"
+  | "skies";
 
 /** 上手难度：简单 = 一句话讲完；复杂 = 要先读规则/手册 */
 export type GameDifficulty = "easy" | "hard";
@@ -197,6 +198,19 @@ const RAW_CATALOG: readonly GameMeta[] = [
     accent: "#8b5cf6",
     available: true,
   },
+  {
+    id: "skies",
+    name: "键盘天空",
+    tagline: "在悬浮的键盘上狂奔，别掉下去",
+    players: "2–8 人 · 手机 3D",
+    minPlayers: 2,
+    maxPlayers: 8,
+    difficulty: "easy",
+    mode: "versus",
+    emoji: "⌨️",
+    accent: "#7dd3fc",
+    available: true,
+  },
 ];
 
 /** 已经做完、能在目录里开局游戏；没做完的会显示成「未开放」 */
@@ -213,6 +227,7 @@ const IMPLEMENTED = new Set<GameId>([
   "defuse",
   "lockpick",
   "werewolf",
+  "skies",
 ]);
 
 export const GAME_CATALOG: readonly GameMeta[] = RAW_CATALOG.map((game) => ({

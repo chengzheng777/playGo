@@ -28,6 +28,7 @@ import {
 import { ColorGame } from "./games/color";
 import { DrawGame } from "./games/draw";
 import { createPartyGame, isPartyGameId } from "./games/index";
+import { isSkiesGame, type SkiesProgressSample } from "./games/skies";
 import { UnoGame } from "./games/uno";
 import { YiyuGame } from "./games/yiyu";
 import type { RoomManager, RoomRecord } from "./rooms";
@@ -182,7 +183,23 @@ const gameActionSchema = z.object({
     }),
     z.object({ type: z.literal("seer"), targetId: z.string().trim().min(1).max(64) }),
     z.object({ type: z.literal("hunter"), targetId: z.string().trim().min(1).max(64).nullable() }),
+    z.object({
+      type: z.literal("skies.finish"),
+      round: z.number().int().min(1).max(9),
+      time: z.number().min(0).max(600),
+      log: z.string().min(8).max(12_000),
+    }),
   ]),
+});
+
+/** 键盘天空：10Hz 进度上报，只用于展示 */
+const skiesProgressSchema = z.object({
+  round: z.number().int().min(1).max(9),
+  seq: z.number().int().min(0).max(1_000_000),
+  s: z.number().min(-16).max(256),
+  x: z.number().min(-24).max(24),
+  y: z.number().min(-8).max(24),
+  finished: z.boolean(),
 });
 
 type Parsed = { kind: "ok"; msg: ClientMessage } | { kind: "invalid" } | { kind: "unknown" };
@@ -265,6 +282,11 @@ function parseClientMessage(raw: string): Parsed {
     }
     case "game.back":
       return { kind: "ok", msg: { ...base, type: "game.back", data: {} } };
+    case "skies.progress": {
+      const parsed = skiesProgressSchema.safeParse(msg.data);
+      if (!parsed.success) return { kind: "invalid" };
+      return { kind: "ok", msg: { ...base, type: "skies.progress", data: parsed.data } };
+    }
     case "ping": {
       const parsed = pingSchema.safeParse(msg.data);
       if (!parsed.success) return { kind: "invalid" };
@@ -360,6 +382,23 @@ export class Hub {
     }
   }
 
+  /**
+   * 键盘天空：10Hz 位置帧。
+   * 逐帧状态不走全量 room.state（那会是每秒几百次 viewFor + 整包广播），
+   * 只把 id/位置/是否冲线这类公开数据推给房间。
+   */
+  tickFrames(): void {
+    for (const record of this.rooms.all()) {
+      const party = record.party;
+      if (!isSkiesGame(party) || party.phase !== "race") continue;
+      this.broadcastRaw(record.room.code, {
+        v: 1,
+        type: "skies.frame",
+        data: party.frame(),
+      });
+    }
+  }
+
   private onMessage(conn: Conn, raw: string): void {
     if (raw.length > MAX_FRAME_CHARS) {
       this.fail(conn, "PROTOCOL_ERROR", "消息过大");
@@ -430,6 +469,8 @@ export class Hub {
         return void this.gameAction(conn, parsed.msg.data.action);
       case "game.back":
         return void this.backToLobby(conn);
+      case "skies.progress":
+        return void this.skiesProgress(conn, parsed.msg.data);
       case "ping":
         return void this.send(conn, {
           v: 1,
@@ -861,6 +902,14 @@ export class Hub {
       record.version += 1;
       this.broadcast(record.room.code);
     }
+  }
+
+  private skiesProgress(conn: Conn, sample: SkiesProgressSample): void {
+    const record = this.roomOf(conn);
+    if (record?.room.phase !== "playing" || !conn.playerId) return;
+    const party = record.party;
+    if (!isSkiesGame(party)) return;
+    party.progress(conn.playerId, sample);
   }
 
   private backToLobby(conn: Conn): void {

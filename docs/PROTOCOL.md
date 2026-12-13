@@ -51,6 +51,8 @@
 | `game.start`     | C→S       | `{}`                                                                          | 仅房主；至少 2 名已准备的参赛者                |
 | `game.action`    | C→S       | `{action}`                                                                    | 见第 7 节                                      |
 | `game.back`      | C→S       | `{}`                                                                          | 仅房主；结束本局回大厅                         |
+| `skies.progress` | C→S       | `{round, seq, s, x, y, finished}`                                             | 键盘天空：约 10Hz 进度，仅比赛阶段，只做展示   |
+| `skies.frame`    | S→C       | `{round, players:[{id,s,x,y,finished}]}`                                      | 键盘天空：10Hz 位置帧，不走全量 `room.state`   |
 | `ping` / `pong`  | C→S / S→C | `{t}` / `{t, serverTime}`                                                     | 心跳，5 秒一次                                 |
 | `ack`            | S→C       | `{id}`                                                                        | 确认收到某条客户端消息                         |
 | `error`          | S→C       | `{code, message, fatal}`                                                      | `fatal=true` 表示随后断开                      |
@@ -620,3 +622,75 @@ party: MostLikelyView |
 - 死亡：天亮只公布编号与昵称，不公布死因；被毒死者没有遗言；同守同救仍然死亡。
 - 胜负：`outcome.winnerIds` 是获胜阵营的全部玩家（含已出局）；好人放逐所有狼，或狼人杀光所有神 / 所有民（屠边）。
 - 结算时 `reveal` 公开所有人的身份。
+
+---
+
+## 16. 键盘天空竞速（skies）
+
+> 规格：`specs/026-keyboard-skies.md`。2–8 人同关竞速，每轮末位淘汰，最多 3 轮。
+
+### 16.1 为什么不是「服务端逐帧吃输入」
+
+满速 9.8 单位/秒时，40ms 视觉延迟就会让关卡从 11/15 掉到 8/15，120ms 掉到 4/15，几乎全是掉下键面。
+位置误差 ≈ 速度 × 延迟，所以：
+
+- 手机本地跑**同一份确定性物理**（`shared/skies/`），操作零延迟；
+- 冲线时把**整段输入日志**交给服务端，服务端用同一份代码重放，算出真实用时；
+- 实时进度只用于展示，不参与判定（作弊只会让自己更难看）。
+
+### 16.2 阶段与时间
+
+| 阶段        | 含义             | 进入条件             |
+| ----------- | ---------------- | -------------------- |
+| `countdown` | 准备，3 秒       | 开局或上一轮结算后   |
+| `race`      | 比赛，最长 45 秒 | 倒计时结束           |
+| `result`    | 结算，5 秒       | 全员冲线或超时       |
+| `ended`     | 结束             | 只剩 1 人或打满 3 轮 |
+
+- 第 `r` 轮用第 `(r-1) % 15` 关；每轮所有参赛者同一关。
+- 排名：正常完成按用时升序 → 重放校验失败 → 未完成按进度降序。
+- 名次分 = `本轮参赛人数 - 名次 + 1`；每轮末位淘汰（全员无效时不淘汰）。
+
+### 16.3 输入日志
+
+`log` 是 base64，每 1/120 秒一个字节：
+
+| 位  | 含义               |
+| --- | ------------------ |
+| 0   | 前进               |
+| 1   | 后退               |
+| 2   | 左                 |
+| 3   | 右                 |
+| 4   | 这一 tick 按下跳跃 |
+| 5   | 减速（Shift）      |
+
+- 最多 7200 字节（60 秒）；少于 8 字节或解码失败直接判无效。
+- 掉下键面后的「回到起点」由物理内部自动完成，日志里不需要重置标记。
+
+### 16.4 视图 `SkiesView`
+
+```ts
+interface SkiesView {
+  gameId: "skies";
+  phase: "countdown" | "race" | "result" | "ended";
+  round: number; // 1 起
+  totalRounds: number; // 3
+  stage: number; // 0..14
+  stageName: string;
+  stageLength: number;
+  startedAt: number | null; // 本轮开始的服务端时间
+  deadline: number | null; // 当前阶段结束时间
+  players: SkiesPlayerView[]; // 含已淘汰
+  you: { id; progress; time; place; eliminated; score };
+  outcome?: GameOutcome;
+}
+```
+
+`SkiesPlayerView.progress` 是 0..1 的展示进度；`time` / `place` 只在结算后出现；
+`invalid=true` 表示重放校验没通过，名次排在正常玩家之后。
+
+### 16.5 错误与限流
+
+- `skies.progress` 走全局 40 次/秒限流；10Hz 上报远低于上限，超频会被 `RATE_LIMITED` 拒绝。
+- 非比赛阶段、轮次不匹配的进度直接丢弃，不回错误。
+- `skies.finish` 走 `game.action`，重复提交只接受第一次。
