@@ -1337,3 +1337,36 @@
   background: rgba(4, 20, 17, 0.55);
   backdrop-filter: blur(8px);
 }
+
+.skies-revive {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 28px;
+  border: 0;
+  border-radius: 22px;
+  background: rgba(255, 212, 121, 0.94);
+  color: #2b2410;
+  font-weight: 800;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.skies-revive b {
+  font-size: 42px;
+  line-height: 1;
+}
+
+.skies-revive span {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.skies-revive:active {
+  transform: translate(-50%, -50%) scale(0.96);
+}

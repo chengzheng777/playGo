@@ -187,7 +187,7 @@ const gameActionSchema = z.object({
       type: z.literal("skies.finish"),
       round: z.number().int().min(1).max(9),
       time: z.number().min(0).max(600),
-      log: z.string().min(8).max(12_000),
+      log: z.string().min(8).max(20_000),
     }),
   ]),
 });

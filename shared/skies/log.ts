@@ -11,8 +11,8 @@
 /** 物理步长：与 simulation 内部细分一致 */
 export const SKIES_STEP = 1 / 120;
 
-/** 单局输入日志上限：60 秒 */
-export const SKIES_MAX_TICKS = 120 * 60;
+/** 单局输入日志上限：120 秒（与服务端的单轮上限一致） */
+export const SKIES_MAX_TICKS = 120 * 120;
 
 /** 位标志 */
 export const SKIES_BIT = {

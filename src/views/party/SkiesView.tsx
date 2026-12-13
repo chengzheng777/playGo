@@ -53,9 +53,19 @@ interface Hud {
   time: number;
   deaths: number;
   done: boolean;
+  dead: boolean;
+  reviveLeft: number;
 }
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+
+/** 死亡后的复活窗口：这段时间点一下就能立刻复活，不点也会在倒计时结束时自动复活 */
+const REVIVE_MS = 3_000;
+
+function clock(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
 
 /** 同一条赛道上并排站：以「自己/跟拍对象」为基准给其他玩家一个横向偏移，免得完全重叠 */
 function laneOffset(index: number, anchor: number): number {
@@ -81,7 +91,15 @@ function SkiesPhone({
   const frameRef = useRef<SkiesFrameState | null>(frame);
   const peersRef = useRef(new Map<string, ScreenPlayer>());
   const laneIndexRef = useRef(new Map<string, number>());
-  const [hud, setHud] = useState<Hud>({ progress: 0, time: 0, deaths: 0, done: false });
+  const reviveTapRef = useRef(false);
+  const [hud, setHud] = useState<Hud>({
+    progress: 0,
+    time: 0,
+    deaths: 0,
+    done: false,
+    dead: false,
+    reviveLeft: 0,
+  });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -130,9 +148,16 @@ function SkiesPhone({
     const u = initial();
     let done = false;
     let deaths = 0;
+    let dead = false;
+    let reviveAt = 0;
     const sim = game(u, (kind, value) => {
       if (kind === "win" || kind === "complete") done = true;
-      if (kind === "lose") deaths += 1;
+      if (kind === "lose") {
+        deaths += 1;
+        dead = true;
+        reviveTapRef.current = false;
+        reviveAt = performance.now() + REVIVE_MS;
+      }
       scene?.audio.event(kind, value, sim.p.key);
     });
     sim.reset(view.stage);
@@ -183,12 +208,17 @@ function SkiesPhone({
       const dt = Math.min(0.1, Math.max(0, (stamp - last) / 1000));
       last = stamp;
       acc += dt;
+      if (dead && sim.p.loss === "" && (reviveTapRef.current || performance.now() >= reviveAt)) {
+        dead = false;
+        reviveTapRef.current = false;
+      }
       let steps = 0;
-      while (acc >= SKIES_STEP && steps < 6 && !done && ticks < 120 * 60) {
-        const jump = jumpEdge || touch.current.jump;
+      while (acc >= SKIES_STEP && steps < 6 && !done && ticks < 120 * 120) {
+        const jump = dead ? false : jumpEdge || touch.current.jump;
         jumpEdge = false;
         touch.current.jump = false;
-        const input = readInput();
+        // 复活等待期间照常推进物理并记录「无输入」，这样重放才能和客户端逐帧一致
+        const input = dead ? { up: 0, down: 0, left: 0, right: 0, slow: false } : readInput();
         bytes.push(encodeTick(input, jump));
         if (jump) sim.jump();
         sim.advance(SKIES_STEP, input);
@@ -247,6 +277,8 @@ function SkiesPhone({
           time: ticks * SKIES_STEP,
           deaths,
           done: prev.done || done,
+          dead,
+          reviveLeft: dead ? Math.max(0, Math.ceil((reviveAt - performance.now()) / 1000)) : 0,
         }));
       }
 
@@ -339,6 +371,9 @@ function SkiesPhone({
         <span className="skies-chip">
           {place === null ? "—" : `第 ${place} 名`} · {hud.time.toFixed(2)}s
         </span>
+        <span className="skies-chip">
+          剩余 {view.deadline === null ? "—" : clock(view.deadline - now)}
+        </span>
         <span className="skies-chip grow">{Math.round(hud.progress * 100)}%</span>
         <button
           type="button"
@@ -420,6 +455,19 @@ function SkiesPhone({
         </>
       )}
 
+      {hud.dead && (
+        <button
+          type="button"
+          className="skies-revive"
+          onPointerDown={() => {
+            reviveTapRef.current = true;
+          }}
+        >
+          <b>{hud.reviveLeft > 0 ? hud.reviveLeft : "✓"}</b>
+          <span>点一下立刻复活</span>
+        </button>
+      )}
+
       {hud.done && <div className="skies-banner">已冲线 {hud.time.toFixed(2)}s · 等其他人</div>}
       {loading && <div className="skies-banner">正在载入赛道…</div>}
       {hud.deaths > 0 && <div className="skies-deaths">摔了 {hud.deaths} 次</div>}
@@ -429,6 +477,7 @@ function SkiesPhone({
 }
 
 function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState | null }) {
+  const now = useNow(useAppState().serverOffset);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameRef = useRef<SkiesFrameState | null>(frame);
   const focusRef = useRef<string | null>(null);
@@ -577,6 +626,9 @@ function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState 
           <b>{view.stageName}</b>
           <span>
             第 {view.round}/{view.totalRounds} 轮 · {view.phase === "race" ? "比赛中" : "准备"}
+            {view.phase === "race" && view.deadline !== null
+              ? ` · 剩余 ${clock(view.deadline - now)}`
+              : ""}
             {free ? " · 自由视角（拖动转、滚轮缩放）" : " · 拖动画面可转视角"}
           </span>
         </div>

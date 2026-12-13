@@ -64,6 +64,10 @@ describe("skies · 服务端重放", () => {
 });
 
 describe("skies · 竞速与淘汰", () => {
+  it("单轮时长给足（≥ 60 秒），死亡不至于直接超时", () => {
+    expect(SKIES_RACE_MS).toBeGreaterThanOrEqual(60_000);
+  });
+
   it("两人同关冲线：按用时排名，末位淘汰，只剩一人时结束", () => {
     const now = 1_000;
     const game = new SkiesGame(makePlayers(2), now);

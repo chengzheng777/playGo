@@ -12,7 +12,7 @@ import type { PartyGame, PartyParticipant } from "./party";
 
 export const SKIES_ROUNDS = 3;
 export const SKIES_COUNTDOWN_MS = 3_000;
-export const SKIES_RACE_MS = 45_000;
+export const SKIES_RACE_MS = 120_000;
 export const SKIES_RESULT_MS = 5_000;
 /** 自报用时与重放用时的最大允许偏差（秒） */
 export const SKIES_TOLERANCE_S = 0.2;
