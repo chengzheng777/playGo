@@ -13,6 +13,7 @@ export interface PartyParticipant {
   name: string;
   avatar: Avatar;
   connected: boolean;
+  isBot?: boolean;
 }
 
 /**
@@ -35,6 +36,7 @@ export function toPartyPlayerView(player: PartyParticipant): PartyPlayerView {
     name: player.name,
     avatar: { ...player.avatar },
     connected: player.connected,
+    isBot: player.isBot,
   };
 }
 

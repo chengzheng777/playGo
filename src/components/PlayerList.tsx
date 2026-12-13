@@ -14,11 +14,16 @@ export function PlayerList({
   canKick?: boolean;
   onKick?: (playerId: string) => void;
 }) {
+  const online = players.filter((player) => player.connected && !player.isBot).length;
+  const bots = players.filter((player) => player.isBot).length;
+
   return (
     <section className="panel players-panel">
       <div className="panel-head">
         <h2>玩家</h2>
-        <span className="count">{players.filter((p) => p.connected).length} 人在线</span>
+        <span className="count">
+          {online} 人在线{bots > 0 ? ` · ${bots} 台电脑` : ""}
+        </span>
       </div>
 
       <ul className="players">
@@ -35,6 +40,7 @@ export function PlayerList({
               ) : player.role === "spectator" ? (
                 <span className="tag tag-screen">大屏</span>
               ) : null}
+              {player.isBot && <span className="tag tag-bot">电脑</span>}
               {player.role === "player" && player.ready && (
                 <span className="tag tag-ready">已加入</span>
               )}
@@ -56,7 +62,9 @@ export function PlayerList({
         ))}
       </ul>
 
-      {players.length === 1 && <p className="empty-hint">把二维码给朋友扫，人就来了。</p>}
+      {bots === 0 && players.filter((player) => !player.isBot).length === 1 && (
+        <p className="empty-hint">把二维码给朋友扫，人就来了。</p>
+      )}
     </section>
   );
 }

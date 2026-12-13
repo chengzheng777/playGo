@@ -30,30 +30,32 @@
 
 ## 2. 消息一览
 
-| type             | 方向      | data                                                                          | 说明                                           |
-| ---------------- | --------- | ----------------------------------------------------------------------------- | ---------------------------------------------- |
-| `welcome`        | S→C       | `{clientId, protocol, serverTime}`                                            | 连接建立后立即下发                             |
-| `room.create`    | C→S       | `{name, role, gameId?, avatar?}`                                              | 创建房间，可带上大厅里选好的游戏与本机头像     |
-| `room.created`   | S→C       | `{room, token}`                                                               | 仅创建者收到；`token` 用于重连                 |
-| `room.join`      | C→S       | `{code, name, role, token?, avatar?, seat?, ready?}`                          | 加入；带 `token` 即重连；入座页可带期望座位    |
-| `room.state`     | S→C       | `{room, you, version, token, gameId, settings, game, uno, color, serverTime}` | 全量状态，任何变更后广播                       |
-| `room.left`      | S→C       | `{playerId, reason}`                                                          | 玩家离开                                       |
-| `player.ready`   | C→S       | `{ready}`                                                                     | 准备/取消                                      |
-| `player.move`    | C→S       | `{x, z, facing?}`                                                             | 大厅像素房位置；仅 lobby，约 20 次/秒节流      |
-| `player.moved`   | S→C       | `{playerId, x, z, facing}`                                                    | 位置广播；不改 version，不触发全量状态         |
-| `player.update`  | C→S       | `{name?, avatar?}`                                                            | 修改用户资料，随后广播                         |
-| `player.kick`    | C→S       | `{playerId}`                                                                  | 仅房主、仅大厅；移出玩家/大屏并使其 token 失效 |
-| `room.hostplays` | C→S       | `{enabled}`                                                                   | 仅房主、仅大厅；切换房主是否参赛               |
-| `chat.send`      | C→S       | `{text}`                                                                      | 文本 ≤ 200 字；大厅与对局中都可发              |
-| `chat.message`   | S→C       | `{from, name, text, ts}`                                                      |                                                |
-| `game.select`    | C→S       | `{gameId}`                                                                    | 仅房主，仅大厅阶段                             |
-| `game.settings`  | C→S       | `{settings}`                                                                  | 仅房主、仅大厅；目标分 3–20，回合 15–180 秒    |
-| `game.start`     | C→S       | `{}`                                                                          | 仅房主；至少 2 名已准备的参赛者                |
-| `game.action`    | C→S       | `{action}`                                                                    | 见第 7 节                                      |
-| `game.back`      | C→S       | `{}`                                                                          | 仅房主；结束本局回大厅                         |
-| `ping` / `pong`  | C→S / S→C | `{t}` / `{t, serverTime}`                                                     | 心跳，5 秒一次                                 |
-| `ack`            | S→C       | `{id}`                                                                        | 确认收到某条客户端消息                         |
-| `error`          | S→C       | `{code, message, fatal}`                                                      | `fatal=true` 表示随后断开                      |
+| type             | 方向      | data                                                                                     | 说明                                           |
+| ---------------- | --------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `welcome`        | S→C       | `{clientId, protocol, serverTime}`                                                       | 连接建立后立即下发                             |
+| `room.create`    | C→S       | `{name, role, gameId?, avatar?}`                                                         | 创建房间，可带上大厅里选好的游戏与本机头像     |
+| `room.created`   | S→C       | `{room, token}`                                                                          | 仅创建者收到；`token` 用于重连                 |
+| `room.join`      | C→S       | `{code, name, role, token?, avatar?, seat?, ready?}`                                     | 加入；带 `token` 即重连；入座页可带期望座位    |
+| `room.state`     | S→C       | `{room, you, version, token, gameId, settings, game, uno, color, serverTime}`            | 全量状态，任何变更后广播                       |
+| `room.left`      | S→C       | `{playerId, reason}`                                                                     | 玩家离开                                       |
+| `player.ready`   | C→S       | `{ready}`                                                                                | 准备/取消                                      |
+| `player.move`    | C→S       | `{x, z, facing?}`                                                                        | 大厅像素房位置；仅 lobby，约 20 次/秒节流      |
+| `player.moved`   | S→C       | `{playerId, x, z, facing}`                                                               | 位置广播；不改 version，不触发全量状态         |
+| `player.update`  | C→S       | `{name?, avatar?}`                                                                       | 修改用户资料，随后广播                         |
+| `player.kick`    | C→S       | `{playerId}`                                                                             | 仅房主、仅大厅；移出玩家/大屏并使其 token 失效 |
+| `room.addBot`    | C→S       | `{count?: number}`                                                                       | 仅房主、仅大厅；加电脑，首版一次加 1 台        |
+| `llm.config.set` | C→S       | `{enabled, baseUrl, model, apiKey?, clearApiKey?, timeoutMs?, maxTokens?, temperature?}` | 仅房主、仅大厅；保存 AI 配置，密钥不回传       |
+| `room.hostplays` | C→S       | `{enabled}`                                                                              | 仅房主、仅大厅；切换房主是否参赛               |
+| `chat.send`      | C→S       | `{text}`                                                                                 | 文本 ≤ 200 字；大厅与对局中都可发              |
+| `chat.message`   | S→C       | `{from, name, text, ts}`                                                                 |                                                |
+| `game.select`    | C→S       | `{gameId}`                                                                               | 仅房主，仅大厅阶段                             |
+| `game.settings`  | C→S       | `{settings}`                                                                             | 仅房主、仅大厅；目标分 3–20，回合 15–180 秒    |
+| `game.start`     | C→S       | `{}`                                                                                     | 仅房主；至少 2 名已准备的参赛者                |
+| `game.action`    | C→S       | `{action}`                                                                               | 见第 7 节                                      |
+| `game.back`      | C→S       | `{}`                                                                                     | 仅房主；结束本局回大厅                         |
+| `ping` / `pong`  | C→S / S→C | `{t}` / `{t, serverTime}`                                                                | 心跳，5 秒一次                                 |
+| `ack`            | S→C       | `{id}`                                                                                   | 确认收到某条客户端消息                         |
+| `error`          | S→C       | `{code, message, fatal}`                                                                 | `fatal=true` 表示随后断开                      |
 
 ---
 
@@ -72,6 +74,7 @@ interface Player {
   ready: boolean;
   connected: boolean;
   joinedAt: number;
+  isBot?: boolean; // 服务端驱动的电脑玩家；没有 token，不会掉线
   latencyMs?: number; // 由心跳估算
   x?: number; // 大厅像素房里的位置；没走动过时为空
   z?: number;
@@ -101,6 +104,7 @@ interface RoomState {
   gameId: string | null; // 房主选中的游戏
   settings: YiyuSettings; // 房主配置的规则
   game: YiyuView | null; // 当前游戏视图，按角色裁剪
+  llm?: LlmPublicSettings; // 仅房主可见；不含 apiKey
   serverTime: number; // 用于客户端校准倒计时
 }
 
@@ -331,13 +335,13 @@ interface YiyuEvent {
 
 ## 9. HTTP 接口（与 WebSocket 同源）
 
-| 方法 | 路径               | 返回                                       | 说明                                     |
-| ---- | ------------------ | ------------------------------------------ | ---------------------------------------- |
-| GET  | `/api/health`      | `{ok, app, version, port, rooms, buildId}` | 健康检查；`buildId` 用于识别过期页面     |
-| GET  | `/api/networks`    | `{port, urls: [{ip, iface, kind}]}`        | 生成二维码可用的局域网地址               |
-| GET  | `/api/rooms`       | `{rooms: RoomSummary[]}`                   | 大厅房间列表                             |
-| GET  | `/api/rooms/:code` | `RoomPreview`                              | 入座页只读房态；404 房间不存在，429 限流 |
-| GET  | `/api/qr?text=`    | `image/svg+xml`                            | 生成二维码，只接受 http(s) 文本          |
+| 方法 | 路径               | 返回                                            | 说明                                                             |
+| ---- | ------------------ | ----------------------------------------------- | ---------------------------------------------------------------- |
+| GET  | `/api/health`      | `{ok, app, version, port, rooms, buildId, llm}` | 健康检查；`buildId` 用于识别过期页面；`llm` 只表示是否配置了模型 |
+| GET  | `/api/networks`    | `{port, urls: [{ip, iface, kind}]}`             | 生成二维码可用的局域网地址                                       |
+| GET  | `/api/rooms`       | `{rooms: RoomSummary[]}`                        | 大厅房间列表                                                     |
+| GET  | `/api/rooms/:code` | `RoomPreview`                                   | 入座页只读房态；404 房间不存在，429 限流                         |
+| GET  | `/api/qr?text=`    | `image/svg+xml`                                 | 生成二维码，只接受 http(s) 文本                                  |
 
 `RoomSummary` 只含公开信息：房间码、房主名、游戏、人数、阶段，不含玩家 token。
 `/api/rooms` 由客户端每 3 秒轮询一次，用来刷新大厅列表。
@@ -596,6 +600,23 @@ party: MostLikelyView |
 - **018 同一秒**：`countdown`（3s）→ `ready`（随机 1.5–4s）→ `window`（2s）→ `result`（3s）；12 关阈值 300→55ms，3 条命，抢跑/少按/差太多都扣命。
 - **019 合作拆弹**：`playing` 5 分钟；4 个模块（剪线 / 顺序按键 / 密码锁），3 次失误；只有持弹者能操作，`detail` 只发给持弹者。
 - **022 协作开锁**：`playing` 12 分钟；5 关，每人 2 条线索（只发本人），每关 3 次提交，用完作废进下一关。
+
+### 14.4 电脑玩家
+
+- `room.addBot { count?: number }`：仅房主、仅大厅；服务端按当前游戏的 `maxPlayers` 和座位上限补位，一次最多加 7 台。
+- 电脑是普通 `Player`：`role: "player"`、`ready: true`、`connected: true`、`isBot: true`，占一个座位，计入开局人数校验；没有重连 token。
+- 支持游戏：`uno`、`most-likely`、`two-truths`、`sync-tap`、`lockpick`；其他游戏返回 `BAD_PHASE`，客户端用 `supportsBots()` 隐藏入口。
+- 切换游戏时，如果新游戏不支持电脑，服务端会移除全部电脑并广播；电脑不会成为房主，只剩电脑的房间按空房清理。
+- 电脑动作走各引擎现有的 `action` 入口，并在服务端全量广播；协作开锁的线索会以 `chat.message` 发到公屏，`from` 是电脑的 `playerId`。
+- 电脑只读取 `viewFor(botId)` 的裁剪视图，不读取其他玩家的手牌、词、线索。
+
+### 14.5 房主 AI 配置
+
+- `llm.config.set`：仅房主、仅大厅；保存后立即重建模型客户端并对所有房间广播，配置写入服务端 `.playgo/llm.json`。
+- `room.state.llm` 只发给房主：`{ enabled, baseUrl, model, hasApiKey, timeoutMs, maxTokens, temperature }`，永不包含 `apiKey`。
+- `apiKey` 留空表示不修改；`clearApiKey: true` 才清除。启用时 `baseUrl` / `model` 必填，地址必须是 http(s)。
+- 网页配置优先于 `.env` / `.env.local`；删除 `.playgo/llm.json` 回退到环境变量。
+- 校验失败返回 `BAD_CONFIG`；非房主返回 `NOT_HOST`；游戏进行中返回 `BAD_PHASE`。
 
 ## 15. 经典狼人杀
 

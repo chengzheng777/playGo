@@ -14,6 +14,7 @@ export function LockpickGameView({ view }: { view: LockpickView }) {
   if (!room || !you) return null;
   const { isHost, isScreen } = viewerOf(room, you);
   const remaining = Math.max(0, view.deadline - now);
+  const hasBot = view.players.some((player) => player.isBot);
   const slots = [...digits, ...Array.from({ length: Math.max(0, 4 - digits.length) }, () => null)];
 
   if (view.phase === "ended") {
@@ -49,6 +50,9 @@ export function LockpickGameView({ view }: { view: LockpickView }) {
             <div className="party-hint">
               这是你的线索，只有你看得到；说给队友听，一起推出 4 位密码。
             </div>
+            {hasBot && (
+              <div className="party-hint">电脑会把自己的线索发到公屏聊天，点右侧「聊天」查看。</div>
+            )}
             <div className="lock-clues">
               {view.clues.map((clue, index) => (
                 <div className="lock-clue" key={index}>

@@ -212,6 +212,9 @@ docker logs playgo-tunnel 2>&1 | grep trycloudflare.com
 | `PLAYGO_MAX_CONNECTIONS`        | `0`（不限）          | `1000`                            | WebSocket 总连接上限                           |
 | `PLAYGO_MAX_CONNECTIONS_PER_IP` | `0`（不限）          | `20`                              | 单 IP 连接上限，防单机刷连接                   |
 
+LLM 电脑是可选功能，默认关闭；需要时在服务端设置 `PLAYGO_LLM_BASE_URL` / `PLAYGO_LLM_MODEL` / `PLAYGO_LLM_API_KEY`，详见 [LLM 电脑玩家](LLM-BOTS.md)。密钥只放在服务端（环境变量或本地 `.playgo/llm.json`），不要写进镜像或仓库。
+如果使用网页里的「AI 电脑」配置面板，配置会写到容器内 `.playgo/llm.json`；容器重建会丢，需要把 `.playgo/` 挂成持久卷，或改用环境变量。
+
 `PLAYGO_ROOM_DISCOVERY=0` 很重要：局域网里“看到房间就点加入”是便利，公网上等于把房间码公开给所有人。远程版默认只允许两种加入方式：
 
 1. 房主把二维码/链接发给朋友；

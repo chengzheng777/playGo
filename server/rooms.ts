@@ -114,7 +114,7 @@ export class RoomManager {
   /** 大厅房间列表：只暴露公开信息，按创建时间倒序；没人在线的房间不展示 */
   list(limit = 30): RoomSummary[] {
     return [...this.rooms.values()]
-      .filter((record) => record.room.players.some((player) => player.connected))
+      .filter((record) => record.room.players.some((player) => player.connected && !player.isBot))
       .map((record) => {
         const participants = record.room.players.filter((player) => player.role !== "spectator");
         return {
@@ -123,7 +123,7 @@ export class RoomManager {
             record.room.players.find((player) => player.id === record.room.hostId)?.name ?? "房主",
           gameId: record.gameId,
           players: participants.length,
-          online: participants.filter((player) => player.connected).length,
+          online: participants.filter((player) => player.connected && !player.isBot).length,
           capacity: record.room.maxPlayers,
           phase: record.room.phase,
           createdAt: record.room.createdAt,
@@ -156,6 +156,7 @@ export class RoomManager {
         name: player.name,
         avatar: { ...player.avatar },
         connected: player.connected,
+        isBot: player.isBot,
       };
     }
 
@@ -276,6 +277,29 @@ export class RoomManager {
     return { ok: true, record, player, token, reconnected: false };
   }
 
+  /** 房主添加电脑：占普通玩家座位、自动准备、没有 token */
+  addBot(code: string, name: string, avatar: { text: string; color: string }): Player | null {
+    const record = this.rooms.get(code);
+    if (record?.room.phase !== "lobby") return null;
+    const seat = pickSeat(record.room.players);
+    if (seat < 0) return null;
+    const player: Player = {
+      id: shortId("bot"),
+      name: name.trim().slice(0, 16),
+      avatar: { ...avatar },
+      role: "player",
+      seat,
+      ready: true,
+      connected: true,
+      joinedAt: Date.now(),
+      isBot: true,
+    };
+    record.room.players.push(player);
+    record.version += 1;
+    record.lastActiveAt = Date.now();
+    return player;
+  }
+
   reconnect(code: string, token: string): JoinResult {
     const record = this.rooms.get(code);
     if (!record) return { ok: false, error: "ROOM_NOT_FOUND" };
@@ -307,11 +331,21 @@ export class RoomManager {
       return;
     }
 
+    // 只剩电脑时按空房处理，避免电脑一直把房间留在大厅里
+    if (!record.room.players.some((player) => player.connected && !player.isBot)) {
+      this.rooms.delete(code);
+      return;
+    }
+
     if (record.room.hostId === playerId) {
       const next =
-        record.room.players.find((p) => p.connected && p.role === "player") ??
-        record.room.players.find((p) => p.connected) ??
-        record.room.players[0];
+        record.room.players.find((p) => p.connected && !p.isBot && p.role === "player") ??
+        record.room.players.find((p) => p.connected && !p.isBot) ??
+        record.room.players.find((p) => !p.isBot);
+      if (!next) {
+        this.rooms.delete(code);
+        return;
+      }
       record.room.hostId = next.id;
       if (next.role === "spectator") {
         next.role = "screen";
@@ -402,7 +436,7 @@ export class RoomManager {
   sweepEmpty(maxIdleMs = 30_000): void {
     const now = Date.now();
     for (const [code, record] of this.rooms) {
-      const hasConnected = record.room.players.some((p) => p.connected);
+      const hasConnected = record.room.players.some((p) => p.connected && !p.isBot);
       if (!hasConnected && now - record.lastActiveAt > maxIdleMs) {
         this.rooms.delete(code);
       }

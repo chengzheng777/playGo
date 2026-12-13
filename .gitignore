@@ -38,6 +38,7 @@ Thumbs.db
 
 # local scratch
 .tmp/
+.playgo/
 
 # test artifacts
 coverage/

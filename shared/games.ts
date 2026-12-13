@@ -215,6 +215,9 @@ const IMPLEMENTED = new Set<GameId>([
   "werewolf",
 ]);
 
+/** 首版电脑玩家支持的游戏：规则明确，不需要图像/语音理解 */
+const BOT_GAMES = new Set<GameId>(["uno", "most-likely", "two-truths", "sync-tap", "lockpick"]);
+
 export const GAME_CATALOG: readonly GameMeta[] = RAW_CATALOG.map((game) => ({
   ...game,
   available: IMPLEMENTED.has(game.id),
@@ -227,6 +230,10 @@ export function getGameMeta(id: string): GameMeta | undefined {
 export function isPlayableGame(id: string): boolean {
   const meta = getGameMeta(id);
   return meta?.available === true;
+}
+
+export function supportsBots(id: string): boolean {
+  return BOT_GAMES.has(id as GameId);
 }
 
 /** 开局人数校验；不满足时返回提示文案 */

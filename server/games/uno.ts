@@ -46,6 +46,7 @@ interface UnoPlayerState {
   name: string;
   avatar: Player["avatar"];
   connected: boolean;
+  isBot?: boolean;
   hand: UnoCard[];
 }
 
@@ -74,6 +75,7 @@ export class UnoGame {
           name: player.name,
           avatar: { ...player.avatar },
           connected: player.connected,
+          isBot: player.isBot,
           hand: [],
         });
       });
@@ -189,6 +191,7 @@ export class UnoGame {
         avatar: { ...player.avatar },
         handCount: player.hand.length,
         connected: player.connected,
+        isBot: player.isBot,
       })),
       turnPlayerId: this.players[this.turn]?.id ?? "",
       direction: this.direction,

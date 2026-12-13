@@ -35,6 +35,8 @@ export interface Player {
   ready: boolean;
   connected: boolean;
   joinedAt: number;
+  /** 服务端驱动的电脑玩家；没有 token，也不会掉线 */
+  isBot?: boolean;
   /** 大厅像素房里的位置；没走动过时为空，客户端按座位给默认站位 */
   x?: number;
   z?: number;
@@ -75,6 +77,7 @@ export interface RoomSeatView {
   name: string;
   avatar: Avatar;
   connected: boolean;
+  isBot?: boolean;
   /** 仅大厅像素房使用：客户端拼的座位视图会带 id/准备/位置 */
   id?: string;
   ready?: boolean;
@@ -119,6 +122,31 @@ export interface RoomStatePayload {
   draw: DrawView | null;
   /** 新一批聚会游戏只占这一个字段，具体看 gameId */
   party: PartyGameView | null;
+  /** 仅房主可见的 AI 配置；不含密钥本身 */
+  llm?: LlmPublicSettings;
+}
+
+/** 房主在网页里能看到的 AI 配置，绝不包含 API Key */
+export interface LlmPublicSettings {
+  enabled: boolean;
+  baseUrl: string;
+  model: string;
+  hasApiKey: boolean;
+  timeoutMs: number;
+  maxTokens: number;
+  temperature: number;
+}
+
+/** 房主保存 AI 配置的输入；apiKey 留空表示不修改 */
+export interface LlmConfigInput {
+  enabled: boolean;
+  baseUrl: string;
+  model: string;
+  apiKey?: string;
+  clearApiKey?: boolean;
+  timeoutMs?: number;
+  maxTokens?: number;
+  temperature?: number;
 }
 
 /** 房主可改的规则，开局时生效 */
@@ -229,6 +257,7 @@ export interface UnoPlayerView {
   avatar: Avatar;
   handCount: number;
   connected: boolean;
+  isBot?: boolean;
 }
 
 export interface UnoView {
@@ -402,6 +431,7 @@ export interface PartyPlayerView {
   name: string;
   avatar: Avatar;
   connected: boolean;
+  isBot?: boolean;
 }
 
 /* ---------- 015 谁最可能 ---------- */
@@ -753,6 +783,7 @@ export type ErrorCode =
   | "NAME_TAKEN"
   | "BAD_TOKEN"
   | "BAD_PHASE"
+  | "BAD_CONFIG"
   | "NOT_HOST"
   | "RATE_LIMITED"
   | "KICKED"
@@ -785,6 +816,8 @@ export type ClientMessage =
       };
     })
   | (Envelope & { type: "room.leave"; data: Record<string, never> })
+  | (Envelope & { type: "room.addBot"; data: { count?: number } })
+  | (Envelope & { type: "llm.config.set"; data: LlmConfigInput })
   | (Envelope & { type: "player.ready"; data: { ready: boolean } })
   | (Envelope & { type: "player.move"; data: { x: number; z: number; facing?: number } })
   | (Envelope & { type: "player.update"; data: { name?: string; avatar?: Avatar } })

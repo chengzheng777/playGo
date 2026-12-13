@@ -148,6 +148,11 @@ async function main() {
   const guestState = await guest.next((m) => m.type === "room.state");
   check("玩家加入并拿到身份", guestState.data.you.name === "Bob");
   check("玩家角色为 player", guestState.data.you.role === "player");
+  check(
+    "房主能看到 AI 配置",
+    createdState.data.llm?.hasApiKey === false && createdState.data.llm?.enabled === false,
+  );
+  check("普通玩家看不到 AI 配置", guestState.data.llm === undefined);
 
   const hostSeesTwo = await host.next(
     (m) => m.type === "room.state" && m.data.room.players.length === 2,
@@ -859,6 +864,68 @@ async function main() {
     "狼人杀身份只发本人",
     Boolean(wwView.myRole) && wwView.players.every((player) => player.role === undefined),
   );
+
+  // 电脑玩家：房主只做大屏，加 3 台电脑开「谁最可能」
+  const botHost = new Client("电脑房主");
+  await botHost.connect();
+  botHost.send("room.create", { name: "BotHost", role: "screen", gameId: "most-likely" });
+  const botCreated = await botHost.next((m) => m.type === "room.created");
+  const botCode = botCreated.data.room.code;
+  for (let index = 0; index < 3; index += 1) {
+    botHost.send("room.addBot", { count: 1 });
+  }
+  const botRoom = await botHost.next(
+    (m) =>
+      m.type === "room.state" &&
+      m.data.room.code === botCode &&
+      m.data.room.players.filter((player) => player.isBot).length === 3,
+  );
+  check(
+    "房主添加 3 台电脑并自动准备",
+    botRoom.data.room.players.every(
+      (player) => !player.isBot || (player.ready && player.connected),
+    ),
+  );
+  botHost.send("game.start", {});
+  const botStart = await botHost.next(
+    (m) => m.type === "room.state" && m.data.party?.gameId === "most-likely",
+  );
+  check("电脑参与开局人数校验", botStart.data.party.players.length === 3);
+  const botVoted = await botHost.next(
+    (m) =>
+      m.type === "room.state" &&
+      m.data.party?.gameId === "most-likely" &&
+      m.data.party.votedIds.length >= 3,
+    12_000,
+  );
+  check("电脑会自动投票", botVoted.data.party.votedIds.length >= 3);
+  botHost.send("game.back", {});
+  const botLobby = await botHost.next(
+    (m) => m.type === "room.state" && m.data.room.phase === "lobby" && m.data.party === null,
+  );
+  check(
+    "回大厅后电脑仍然准备",
+    botLobby.data.room.players.filter((player) => player.isBot).every((player) => player.ready),
+  );
+
+  // 切到不支持电脑的游戏：电脑自动移除，再添加会被拒绝
+  botHost.send("game.select", { gameId: "yiyu" });
+  const botRemoved = await botHost.next(
+    (m) =>
+      m.type === "room.state" &&
+      m.data.room.code === botCode &&
+      m.data.gameId === "yiyu" &&
+      m.data.room.players.every((player) => !player.isBot),
+  );
+  check(
+    "切到不支持电脑的游戏会移除电脑",
+    botRemoved.data.room.players.every((p) => !p.isBot),
+  );
+  botHost.send("room.addBot", { count: 1 });
+  const botError = await botHost.next((m) => m.type === "error");
+  check("不支持电脑的游戏拒绝添加", /电脑/.test(botError.data.message), botError.data.message);
+  botHost.close();
+
   wwHost.close();
   for (const client of wwGuests) client.close();
   partyHost.close();

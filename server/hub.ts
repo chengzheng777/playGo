@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import { z } from "zod";
-import { checkPlayerCount, isPlayableGame } from "../shared/games";
+import { checkPlayerCount, getGameMeta, isPlayableGame, supportsBots } from "../shared/games";
 import {
   type Avatar,
   type ChatMessage,
@@ -11,6 +11,7 @@ import {
   type ErrorCode,
   type GameAction,
   isRoomCode,
+  type LlmConfigInput,
   MAX_CHAT_LEN,
   MAX_DRAW_WORD_LEN,
   MAX_DRAW_WORDS,
@@ -25,6 +26,9 @@ import {
   type YiyuAction,
   type YiyuSettings,
 } from "../shared/protocol";
+import { LlmConfigError, type LlmManager } from "./bots/llm/manager";
+import { nextBotIdentity } from "./bots/names";
+import { BotRunner } from "./bots/runner";
 import { ColorGame } from "./games/color";
 import { DrawGame } from "./games/draw";
 import { createPartyGame, isPartyGameId } from "./games/index";
@@ -95,6 +99,17 @@ const profileSchema = z.object({
 });
 const chatSchema = z.object({ text: z.string().trim().min(1).max(MAX_CHAT_LEN) });
 const kickSchema = z.object({ playerId: z.string().trim().min(1).max(64) });
+const addBotSchema = z.object({ count: z.number().int().min(1).max(7).optional() });
+const llmConfigSchema = z.object({
+  enabled: z.boolean(),
+  baseUrl: z.string().trim().max(500),
+  model: z.string().trim().max(100),
+  apiKey: z.string().max(500).optional(),
+  clearApiKey: z.boolean().optional(),
+  timeoutMs: z.number().int().min(1_000).max(15_000).optional(),
+  maxTokens: z.number().int().min(32).max(512).optional(),
+  temperature: z.number().min(0).max(1.5).optional(),
+});
 const hostPlaysSchema = z.object({ enabled: z.boolean() });
 const pingSchema = z.object({ t: z.number() });
 const selectGameSchema = z.object({ gameId: z.string().trim().min(1).max(32) });
@@ -213,6 +228,16 @@ function parseClientMessage(raw: string): Parsed {
     }
     case "room.leave":
       return { kind: "ok", msg: { ...base, type: "room.leave", data: {} } };
+    case "room.addBot": {
+      const parsed = addBotSchema.safeParse(msg.data);
+      if (!parsed.success) return { kind: "invalid" };
+      return { kind: "ok", msg: { ...base, type: "room.addBot", data: parsed.data } };
+    }
+    case "llm.config.set": {
+      const parsed = llmConfigSchema.safeParse(msg.data);
+      if (!parsed.success) return { kind: "invalid" };
+      return { kind: "ok", msg: { ...base, type: "llm.config.set", data: parsed.data } };
+    }
     case "player.ready": {
       const parsed = readySchema.safeParse(msg.data);
       if (!parsed.success) return { kind: "invalid" };
@@ -279,13 +304,28 @@ export class Hub {
   private readonly conns = new Map<string, Conn>();
   private readonly removalTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly joinFailures = new Map<string, { count: number; resetAt: number }>();
+  private readonly bots: BotRunner;
 
   constructor(
     private readonly rooms: RoomManager,
     private readonly buildId: string,
     /** 0 表示不限制；公网部署时用 PLAYGO_MAX_ROOMS 限制总房间数。 */
     private readonly maxRooms = 0,
-  ) {}
+    private readonly llm: LlmManager,
+  ) {
+    this.bots = new BotRunner(
+      {
+        applyAction: (record, botId, action, now) =>
+          this.applyBotAction(record, botId, action, now),
+        broadcast: (record) => {
+          record.version += 1;
+          this.broadcast(record.room.code);
+        },
+        chat: (record, botId, text) => this.botChat(record, botId, text),
+      },
+      { llm: () => this.llm.getClient() },
+    );
+  }
 
   attach(ws: WebSocket, ip = ""): void {
     const conn: Conn = {
@@ -354,6 +394,7 @@ export class Hub {
       if (record.color?.tick(now)) changed = true;
       if (record.draw?.tick(now)) changed = true;
       if (record.party?.tick(now)) changed = true;
+      if (this.bots.tick(record, now)) changed = true;
       if (!changed) continue;
       record.version += 1;
       this.broadcast(record.room.code);
@@ -408,6 +449,10 @@ export class Hub {
         return void this.joinRoom(conn, parsed.msg.data);
       case "room.leave":
         return void this.leaveRoom(conn);
+      case "room.addBot":
+        return void this.addBots(conn, parsed.msg.data.count ?? 1);
+      case "llm.config.set":
+        return void this.setLlmConfig(conn, parsed.msg.data);
       case "player.ready":
         return void this.setReady(conn, parsed.msg.data.ready);
       case "player.move":
@@ -534,6 +579,7 @@ export class Hub {
     record?.color?.setConnected(playerId, false);
     record?.draw?.setConnected(playerId, false);
     this.rooms.removePlayer(roomCode, playerId);
+    if (record && !this.rooms.get(roomCode)) this.bots.stop(record);
     this.broadcast(roomCode);
   }
 
@@ -672,6 +718,105 @@ export class Hub {
     this.rooms.touch(roomCode);
   }
 
+  /** 房主添加电脑：仅大厅、仅支持电脑的游戏，按游戏人数上限补位 */
+  private addBots(conn: Conn, count: number): void {
+    const record = this.roomOf(conn);
+    if (!record) {
+      this.replyError(conn, "ROOM_NOT_FOUND", "房间已失效，请重新创建");
+      return;
+    }
+    if (!this.isHost(conn, record)) return;
+    if (record.room.phase !== "lobby") {
+      this.replyError(conn, "BAD_PHASE", "游戏进行中不能添加电脑");
+      return;
+    }
+    const gameId = record.gameId;
+    if (!gameId || !supportsBots(gameId)) {
+      this.replyError(conn, "BAD_PHASE", "这个游戏暂不支持电脑");
+      return;
+    }
+    const meta = getGameMeta(gameId);
+    if (!meta) {
+      this.replyError(conn, "BAD_PHASE", "先选一个游戏");
+      return;
+    }
+
+    const participants = record.room.players.filter((player) => player.role === "player").length;
+    const capacity = Math.min(record.room.maxPlayers, meta.maxPlayers, MAX_PLAYERS);
+    const maxAdd = capacity - participants;
+    if (maxAdd <= 0) {
+      this.replyError(conn, "ROOM_FULL", "座位已满，先移出玩家或换个人数上限更高的游戏");
+      return;
+    }
+
+    const add = Math.min(count, maxAdd);
+    let added = 0;
+    for (let index = 0; index < add; index += 1) {
+      const identity = nextBotIdentity(record.room.players.map((player) => player.name));
+      if (!this.rooms.addBot(record.room.code, identity.name, identity.avatar)) break;
+      added += 1;
+    }
+    if (added === 0) {
+      this.replyError(conn, "ROOM_FULL", "没有空位了");
+      return;
+    }
+    this.broadcast(record.room.code);
+  }
+
+  private applyBotAction(
+    record: RoomRecord,
+    botId: string,
+    action: GameAction,
+    now: number,
+  ): boolean {
+    if (record.party) return record.party.action(botId, action as PartyGameAction, now);
+    if (record.uno) return record.uno.action(botId, action as UnoAction, now);
+    return false;
+  }
+
+  private botChat(record: RoomRecord, botId: string, text: string): void {
+    const bot = record.room.players.find((player) => player.id === botId && player.isBot);
+    if (!bot) return;
+    const message: ChatMessage = {
+      id: randomUUID(),
+      from: bot.id,
+      name: bot.name,
+      text: text.slice(0, MAX_CHAT_LEN),
+      ts: Date.now(),
+    };
+    this.broadcastRaw(record.room.code, { v: 1, type: "chat.message", data: message });
+    this.rooms.touch(record.room.code);
+  }
+
+  /** 房主在网页里保存 AI 配置：仅大厅，写入服务端本地文件并立即生效 */
+  private setLlmConfig(conn: Conn, input: LlmConfigInput): void {
+    const record = this.roomOf(conn);
+    if (!record) {
+      this.replyError(conn, "ROOM_NOT_FOUND", "房间已失效，请重新创建");
+      return;
+    }
+    if (!this.isHost(conn, record)) return;
+    if (record.room.phase !== "lobby") {
+      this.replyError(conn, "BAD_PHASE", "游戏进行中不能修改 AI 配置");
+      return;
+    }
+
+    try {
+      this.llm.update(input);
+    } catch (error) {
+      this.replyError(
+        conn,
+        "BAD_CONFIG",
+        error instanceof LlmConfigError ? error.message : "保存 AI 配置失败",
+      );
+      return;
+    }
+
+    this.rooms.touch(record.room.code);
+    // 配置是服务级全局设置，所有房间的房主视图都要刷新
+    for (const item of this.rooms.all()) this.broadcast(item.room.code);
+  }
+
   private selectGame(conn: Conn, gameId: string): void {
     const record = this.roomOf(conn);
     if (!record) {
@@ -686,6 +831,13 @@ export class Hub {
     if (!isPlayableGame(gameId)) {
       this.replyError(conn, "BAD_PHASE", "这个游戏还没开放");
       return;
+    }
+    if (!supportsBots(gameId)) {
+      const bots = record.room.players.filter((player) => player.isBot);
+      if (bots.length > 0) {
+        this.bots.stop(record);
+        for (const bot of bots) this.rooms.removePlayer(record.room.code, bot.id);
+      }
     }
     record.gameId = gameId;
     record.version += 1;
@@ -819,6 +971,7 @@ export class Hub {
       record.draw = null;
       record.party = null;
     }
+    this.bots.start(record);
     record.room.phase = "playing";
     record.version += 1;
     this.broadcast(record.room.code);
@@ -857,6 +1010,8 @@ export class Hub {
       }
     }
 
+    this.bots.onHumanAction(record, action, now);
+
     if (changed) {
       record.version += 1;
       this.broadcast(record.room.code);
@@ -875,7 +1030,10 @@ export class Hub {
     record.color = null;
     record.draw = null;
     record.party = null;
-    for (const player of record.room.players) player.ready = false;
+    this.bots.stop(record);
+    for (const player of record.room.players) {
+      if (!player.isBot) player.ready = false;
+    }
     // 房主参赛是房间规则，不是一次性的准备动作；回大厅后保持参赛并自动 ready
     if (record.room.hostPlays) {
       const host = record.room.players.find((player) => player.id === record.room.hostId);
@@ -916,6 +1074,7 @@ export class Hub {
       const player = record?.room.players.find((p) => p.id === playerId);
       if (!record || !player || player.connected) return;
       this.rooms.removePlayer(code, playerId);
+      if (!this.rooms.get(code)) this.bots.stop(record);
       this.broadcast(code);
     }, RECONNECT_GRACE_MS);
 
@@ -971,6 +1130,7 @@ export class Hub {
         color: record.color?.viewFor(player.id) ?? null,
         draw: record.draw?.viewFor(player.id) ?? null,
         party: record.party?.viewFor(player.id) ?? null,
+        llm: player.id === record.room.hostId ? this.llm.publicSettings() : undefined,
       },
     };
   }

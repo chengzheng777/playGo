@@ -715,6 +715,11 @@ select {
   color: #7dd3fc;
 }
 
+.tag-bot {
+  background: rgba(167, 139, 250, 0.16);
+  color: #c4b5fd;
+}
+
 .tag-off {
   background: rgba(255, 112, 112, 0.14);
   color: var(--danger);
@@ -2379,6 +2384,62 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.llm-panel .count.on {
+  color: var(--accent);
+}
+
+.llm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.llm-form .input {
+  height: 42px;
+  font-size: 14px;
+}
+
+.llm-form select.input {
+  height: 42px;
+}
+
+.llm-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.llm-advanced {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.llm-advanced summary {
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.llm-advanced .setting-row {
+  margin-top: 8px;
+}
+
+.llm-form .llm-number {
+  width: 118px;
+  height: 38px;
+  text-align: right;
+}
+
+.llm-hint {
+  color: var(--warn);
+}
+
+.llm-modal {
+  width: min(480px, 100%);
 }
 
 .word-chips {

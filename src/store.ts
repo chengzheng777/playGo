@@ -10,6 +10,8 @@ import type {
   DrawView,
   ErrorCode,
   GameAction,
+  LlmConfigInput,
+  LlmPublicSettings,
   PartyGameView,
   Player,
   Room,
@@ -68,6 +70,7 @@ export interface AppState {
   color: ColorView | null;
   draw: DrawView | null;
   party: PartyGameView | null;
+  llm: LlmPublicSettings | null;
   drawEvent: DrawEvent | null;
   /** 服务端时间 - 本地时间，用于倒计时校准 */
   serverOffset: number;
@@ -155,6 +158,7 @@ class Store {
       color: null,
       draw: null,
       party: null,
+      llm: null,
       drawEvent: null,
       serverOffset: 0,
     };
@@ -282,6 +286,7 @@ class Store {
       color: null,
       draw: null,
       party: null,
+      llm: null,
       drawEvent: null,
     });
     history.replaceState(null, "", `/j/${roomCode}`);
@@ -380,6 +385,29 @@ class Store {
     }
   }
 
+  /** 房主添加一台电脑（仅大厅、仅支持电脑的游戏） */
+  addBot(): void {
+    const { room, you } = this.state;
+    if (!room || !you || room.hostId !== you.id) return;
+    this.send({ v: 1, type: "room.addBot", data: { count: 1 } });
+  }
+
+  /** 房主移除房间里的全部电脑 */
+  removeBots(): void {
+    const { room, you } = this.state;
+    if (!room || !you || room.hostId !== you.id) return;
+    for (const player of room.players) {
+      if (player.isBot) this.send({ v: 1, type: "player.kick", data: { playerId: player.id } });
+    }
+  }
+
+  /** 房主保存 AI 配置（仅大厅；服务端会再次校验并持久化） */
+  saveLlmConfig(input: LlmConfigInput): void {
+    const { room, you } = this.state;
+    if (!room || !you || room.hostId !== you.id) return;
+    this.send({ v: 1, type: "llm.config.set", data: input });
+  }
+
   /** 保存本机用户资料；在房间里则同步给其他人 */
   saveProfile(profile: Profile): void {
     const clean: Profile = {
@@ -468,6 +496,7 @@ class Store {
       color: null,
       draw: null,
       party: null,
+      llm: null,
       drawEvent: null,
     });
     history.replaceState(null, "", "/");
@@ -624,6 +653,7 @@ class Store {
           color: null,
           draw: null,
           party: null,
+          llm: null,
           drawEvent: null,
         });
         history.replaceState(null, "", `/r/${room.code}`);
@@ -644,6 +674,7 @@ class Store {
           color,
           draw,
           party,
+          llm,
           serverTime,
         } = message.data;
         this.applySession(room.code, token);
@@ -665,6 +696,7 @@ class Store {
           color,
           draw,
           party,
+          llm: llm ?? null,
           drawEvent: null,
           serverOffset: serverTime - Date.now(),
         });
@@ -766,6 +798,7 @@ class Store {
         color: null,
         draw: null,
         party: null,
+        llm: null,
         drawEvent: null,
       });
       return;
@@ -790,6 +823,7 @@ class Store {
         color: null,
         draw: null,
         party: null,
+        llm: null,
         drawEvent: null,
       });
       history.replaceState(null, "", "/");

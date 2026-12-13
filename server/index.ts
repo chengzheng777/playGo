@@ -5,6 +5,8 @@ import net from "node:net";
 import path from "node:path";
 import { WebSocketServer } from "ws";
 import { isRoomCode } from "../shared/protocol";
+import { createLlmManager } from "./bots/llm";
+import { loadLocalEnv } from "./env";
 import { firewallStatus, openFirewall } from "./firewall";
 import { Hub } from "./hub";
 import { clientIp, lanAddresses } from "./net";
@@ -13,6 +15,8 @@ import { RoomManager } from "./rooms";
 
 const root = process.env.PLAYGO_ROOT ? path.resolve(process.env.PLAYGO_ROOT) : process.cwd();
 const distDir = path.join(root, "dist");
+loadLocalEnv(root);
+const hasLocalEnvFile = fs.existsSync(path.join(root, ".env.local"));
 
 const isProd = process.argv.includes("--prod") || process.env.PLAYGO_PROD === "1";
 const basePort = Number(process.env.PORT ?? 8787);
@@ -170,7 +174,8 @@ function serveStatic(res: http.ServerResponse, pathname: string): void {
 const port = await pickPort();
 const rooms = new RoomManager();
 const buildId = crypto.randomUUID();
-const hub = new Hub(rooms, buildId, maxRooms);
+const llm = createLlmManager({ root });
+const hub = new Hub(rooms, buildId, maxRooms, llm);
 const firewall = await firewallStatus({ port });
 
 let vite: import("vite").ViteDevServer | undefined;
@@ -217,6 +222,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
         publicUrl,
         mode: publicUrl ? "remote" : "lan",
         discovery: roomDiscovery,
+        llm: llm.enabled,
       });
       return;
     }
@@ -388,6 +394,13 @@ server.listen(port, bindHost, () => {
     bindHost === "0.0.0.0"
       ? "  监听    所有网卡（局域网可访问；公网需端口映射或内网穿透）"
       : `  监听    仅 ${bindHost}`,
+  );
+  console.log(
+    llm.enabled
+      ? `  电脑    LLM 已启用（${llm.model}），两真一假可让模型造句`
+      : hasLocalEnvFile
+        ? "  电脑    LLM 未配置，使用规则型决策（编辑 .env.local 可启用）"
+        : "  电脑    LLM 未配置，使用规则型决策（可选：复制 .env.example 为 .env.local）",
   );
   if (publicUrl) {
     console.log(`  公网    ${publicUrl}`);

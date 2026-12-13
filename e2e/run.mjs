@@ -1111,6 +1111,24 @@ async function main() {
         await waitFor(host, "!!document.querySelector('.lobby-room-modal .host-mode-panel')"),
       ),
     );
+    check(
+      "房主能看到 AI 配置面板",
+      Boolean(await waitFor(host, "!!document.querySelector('.llm-panel')")),
+    );
+    await clickByText(host, "配置 LLM");
+    check(
+      "AI 配置弹窗可打开",
+      Boolean(await waitFor(host, "!!document.querySelector('.llm-modal')")),
+    );
+    check(
+      "AI 配置有服务商预设",
+      (await evaluate(host, "document.querySelectorAll('.llm-modal select option').length")) >= 5,
+    );
+    await click(host, ".llm-modal .modal-head button");
+    check(
+      "AI 配置弹窗可关闭",
+      Boolean(await waitFor(host, "!document.querySelector('.llm-modal')")),
+    );
     await sleep(320);
     await screenshot(host, "e2e-host-room-drawer");
     check(
@@ -1224,6 +1242,10 @@ async function main() {
     check(
       "手机加入房间",
       Boolean(await waitFor(phone, "!!document.querySelector('.current-game')")),
+    );
+    check(
+      "非房主看不到 AI 配置面板",
+      (await evaluate(phone, "!document.querySelector('.llm-panel')")) === true,
     );
     check(
       "手机大厅出现像素房",

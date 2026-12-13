@@ -1,9 +1,10 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { GAME_CATALOG, getGameMeta } from "../../shared/games";
-import { MAX_DRAW_WORD_LEN, MAX_DRAW_WORDS } from "../../shared/protocol";
+import { GAME_CATALOG, getGameMeta, supportsBots } from "../../shared/games";
+import { MAX_DRAW_WORD_LEN, MAX_DRAW_WORDS, MAX_PLAYERS } from "../../shared/protocol";
 import { AvatarBadge } from "../components/Avatar";
 import { ChatPanel } from "../components/ChatPanel";
+import { LlmConfigPanel } from "../components/LlmConfigPanel";
 import { LobbyChatFloat } from "../components/LobbyChatFloat";
 import { LobbyPixelRoom } from "../components/LobbyPixelRoom";
 import { Modal } from "../components/Modal";
@@ -102,7 +103,15 @@ export function LobbyView() {
   const needReady = onlineParticipants.length - readyCount;
   const unreadyPlayers = participants.filter((player) => !player.ready);
   const selected = state.gameId;
-  const canStart = Boolean(selected) && onlineParticipants.length >= 2 && needReady === 0;
+  const selectedMeta = selected ? getGameMeta(selected) : undefined;
+  const botCount = players.filter((player) => player.isBot).length;
+  const botCapacity = selectedMeta
+    ? Math.min(room.maxPlayers, selectedMeta.maxPlayers, MAX_PLAYERS)
+    : MAX_PLAYERS;
+  const botSeatsLeft = Math.max(0, botCapacity - participants.length);
+  const canAddBot = Boolean(selected && supportsBots(selected) && botSeatsLeft > 0);
+  const minPlayers = selectedMeta?.minPlayers ?? 2;
+  const canStart = Boolean(selected) && onlineParticipants.length >= minPlayers && needReady === 0;
   const customWords = drawSettings.customWords ?? [];
   const roomTitle: Record<RoomFocus, string> = {
     game: "游戏",
@@ -113,10 +122,8 @@ export function LobbyView() {
 
   const startLabel = !selected
     ? "先选一个游戏"
-    : onlineParticipants.length < 2
-      ? room.hostPlays
-        ? "至少需要 2 名参赛者（含房主）"
-        : "至少需要 2 名玩家"
+    : onlineParticipants.length < minPlayers
+      ? `至少需要 ${minPlayers} 名参赛者`
       : needReady > 0
         ? `还有 ${needReady} 人未加入`
         : "开始游戏";
@@ -548,6 +555,53 @@ export function LobbyView() {
               </section>
             )}
 
+            <LlmConfigPanel />
+
+            {isHost && selected && supportsBots(selected) && (
+              <section className="panel bots-panel">
+                <div className="panel-head">
+                  <h2>电脑</h2>
+                  <span className="count">
+                    {botCount} 个 · {botSeatsLeft} 个空位
+                  </span>
+                </div>
+                <p className="setting-hint">
+                  电脑会自动准备并占座，开局后按规则行动。名字带「电脑·」前缀，方便和真人区分。
+                </p>
+                <div className="word-add-row">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-mini"
+                    disabled={!canAddBot}
+                    onClick={() => store.addBot()}
+                  >
+                    添加电脑
+                  </button>
+                  {botCount > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-mini"
+                      onClick={() => {
+                        if (window.confirm("移除全部电脑？")) store.removeBots();
+                      }}
+                    >
+                      移除全部
+                    </button>
+                  )}
+                </div>
+                {selected === "lockpick" && (
+                  <p className="setting-hint">
+                    协作开锁里，电脑只会把自己那 2 条线索发到公屏，密码仍由真人破译。
+                  </p>
+                )}
+                {selected === "sync-tap" && (
+                  <p className="setting-hint">
+                    同一秒里，电脑会在你按下后跟着按；没有真人按时会临近窗口结束再按。
+                  </p>
+                )}
+              </section>
+            )}
+
             <PlayerList
               players={players}
               youId={you.id}
@@ -593,10 +647,8 @@ export function LobbyView() {
               </button>
             )}
             <span className="ready-summary">
-              {onlineParticipants.length < 2
-                ? room.hostPlays
-                  ? "房主已参赛，还需要至少 1 名玩家"
-                  : "房主不参赛，至少 2 名手机玩家才能开始"
+              {onlineParticipants.length < minPlayers
+                ? `至少需要 ${minPlayers} 名参赛者${room.hostPlays ? "（含房主）" : ""}`
                 : selected === "draw"
                   ? `已加入 ${readyCount}/${onlineParticipants.length} · 每人 ${drawSettings.roundsPerPlayer} 轮`
                   : `已加入 ${readyCount}/${onlineParticipants.length} · 目标 ${settings.targetScore} 分`}
