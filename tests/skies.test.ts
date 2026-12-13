@@ -203,4 +203,53 @@ describe("skies · 竞速与淘汰", () => {
     expect(view.players.find((player) => player.id === "p3")?.score).toBe(3);
     expect(game.outcome?.winnerIds).toEqual(["p1"]);
   });
+
+  it("单人也能玩：不淘汰，跑满 3 轮，完成过就算赢", () => {
+    const now = 1_000;
+    const game = new SkiesGame(makePlayers(1), now);
+    expect(game.viewFor("p1").players.length).toBe(1);
+
+    game.tick(now + SKIES_COUNTDOWN_MS);
+    expect(game.phase).toBe("race");
+    const time = replay(fixture, 0) ?? 0;
+    game.action("p1", { type: "skies.finish", round: 1, time, log: fixture }, now + 7_000);
+
+    let clock = now + 7_000;
+    expect(game.phase).toBe("result");
+    expect(game.viewFor("p1").players[0]?.eliminated).toBe(false);
+
+    for (let round = 2; round <= 3; round += 1) {
+      clock += SKIES_RESULT_MS;
+      game.tick(clock);
+      expect(game.viewFor("p1").phase).toBe("countdown");
+      expect(game.viewFor("p1").round).toBe(round);
+      clock += SKIES_COUNTDOWN_MS;
+      game.tick(clock);
+      expect(game.viewFor("p1").phase).toBe("race");
+      clock += SKIES_RACE_MS;
+      game.tick(clock);
+    }
+
+    clock += SKIES_RESULT_MS;
+    game.tick(clock);
+    expect(game.phase).toBe("ended");
+    expect(game.outcome?.result).toBe("win");
+    expect(game.outcome?.winnerIds).toEqual(["p1"]);
+  });
+
+  it("单人一轮都没完成：判负", () => {
+    const now = 1_000;
+    const game = new SkiesGame(makePlayers(1), now);
+    let clock = now;
+    for (let round = 1; round <= 3; round += 1) {
+      clock += SKIES_COUNTDOWN_MS;
+      game.tick(clock);
+      clock += SKIES_RACE_MS;
+      game.tick(clock);
+      clock += SKIES_RESULT_MS;
+      game.tick(clock);
+    }
+    expect(game.phase).toBe("ended");
+    expect(game.outcome?.result).toBe("lose");
+  });
 });

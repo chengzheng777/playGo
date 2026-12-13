@@ -933,6 +933,29 @@ async function main() {
   );
   check("键盘天空伪造用时判无效", Boolean(skCheat.data.party.players.find((p) => p.invalid)));
 
+  // 单人：目录里最小人数是 1，一个人也能开
+  const soloHost = new Client("单人房主");
+  await soloHost.connect();
+  soloHost.send("room.create", { name: "SoloHost", role: "screen" });
+  const soloCreated = await soloHost.next((m) => m.type === "room.created");
+  const soloCode = soloCreated.data.room.code;
+  const soloPlayer = new Client("单人玩家");
+  await soloPlayer.connect();
+  soloPlayer.send("room.join", { code: soloCode, name: "Solo", role: "player" });
+  await soloPlayer.next((m) => m.type === "room.state");
+  soloPlayer.send("player.ready", { ready: true });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  soloHost.send("game.select", { gameId: "skies" });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  soloHost.send("game.start", {});
+  const soloStart = await soloHost.next(
+    (m) => m.type === "room.state" && m.data.party?.gameId === "skies",
+    8_000,
+  );
+  check("键盘天空单人可开局", soloStart.data.party.players.length === 1);
+  soloHost.close();
+  soloPlayer.close();
+
   skHost.close();
   skA.close();
   skB.close();

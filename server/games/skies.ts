@@ -104,6 +104,8 @@ export class SkiesGame implements PartyGame {
   private phaseEndsAt: number;
   private startedAt: number | null = null;
   private ending = false;
+  /** 有几次有效冲线（单人模式的胜负依据） */
+  private completions = 0;
   /** 最近一次 tick/action 的服务端时间，用于没有 now 参数的回调（断线） */
   private clock: number;
 
@@ -195,6 +197,7 @@ export class SkiesGame implements PartyGame {
     entry.finished = true;
     entry.invalid = !valid;
     entry.time = valid && replayed !== null ? replayed : null;
+    if (valid) this.completions += 1;
     entry.progress = 1;
     entry.live = { s: stageSize[this.stage], x: 0, y: 0 };
 
@@ -280,14 +283,17 @@ export class SkiesGame implements PartyGame {
     });
 
     const hasValid = ranked.some((entry) => entry.finished && !entry.invalid);
-    if (active.length > 1 && hasValid) {
+    if (this.entries.length > 1 && active.length > 1 && hasValid) {
       const last = ranked[ranked.length - 1];
       if (last && last.place === active.length) last.eliminated = true;
     }
 
     this.phase = "result";
     this.phaseEndsAt = now + SKIES_RESULT_MS;
-    this.ending = this.active.length <= 1 || this.round >= SKIES_ROUNDS;
+    this.ending =
+      this.round >= SKIES_ROUNDS ||
+      this.active.length === 0 ||
+      (this.entries.length > 1 && this.active.length <= 1);
   }
 
   private nextRound(now: number): void {
@@ -311,6 +317,14 @@ export class SkiesGame implements PartyGame {
     this.phaseEndsAt = Number.POSITIVE_INFINITY;
     this.ending = false;
     const active = this.active;
+    if (this.entries.length === 1) {
+      const only = this.entries[0];
+      this.outcome =
+        this.completions > 0
+          ? { result: "win", winnerIds: [only.player.id] }
+          : { result: "lose", winnerIds: [] };
+      return;
+    }
     if (active.length === 0) {
       this.outcome = { result: "draw", winnerIds: [] };
       return;
