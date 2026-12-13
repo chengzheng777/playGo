@@ -133,6 +133,13 @@ export async function view(canvas) {
   })
   const ghost = runner(shapes, ice)
   scene.add(ghost.root)
+  // 多人：最多再放 7 个玩家角色，位置每帧由调用方给（大屏/手机都用得上）
+  const peers = Array.from({ length: 7 }, () => runner(shapes, actor))
+  for (const peer of peers) {
+    peer.root.visible = false
+    scene.add(peer.root)
+  }
+  let orbit = null
   const batches = {},
     transform = new T.Object3D(),
     palette = {}
@@ -580,7 +587,7 @@ export async function view(canvas) {
     fov = 51,
     rate = 0,
     frames = 0
-  function draw(p, t, dt, save, reset, rival) {
+  function draw(p, t, dt, save, reset, rival, crowd) {
     resized = false
     compareRegion(p.stage)
     uniforms.wind.value = save.less ? 0 : t
@@ -607,7 +614,31 @@ export async function view(canvas) {
         clamp(1 + rival.s - p.s, 0, 1)
       ghost.pose(rival, t, dt, 0)
     }
+    for (let i = 0; i < peers.length; i++) {
+      const item = crowd && crowd[i]
+      if (!item) {
+        peers[i].root.visible = false
+        continue
+      }
+      peers[i].root.visible = true
+      peers[i].root.position.set(item.x, item.y, -item.s)
+      peers[i].pose(item, t, dt, 0)
+    }
     for (let b of Object.values(batches)) b.instanceMatrix.needsUpdate = true
+    if (orbit) {
+      const distance = orbit.dist
+      const tx = p.x
+      const ty = 0.75 + p.y * 0.45
+      const tz = -p.s - 1.1
+      camera.position.set(
+        tx + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * distance,
+        ty + Math.sin(orbit.pitch) * distance,
+        tz + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * distance,
+      )
+      camera.lookAt(tx, ty, tz)
+      camera.fov = 51
+      camera.updateProjectionMatrix()
+    } else {
     const width = camera.aspect,
       zoom = clamp(1.26 / width, 1, 1.53)
     const drift = clamp(p.vs * 0.075, 0, 0.8) * power
@@ -679,6 +710,7 @@ export async function view(canvas) {
             )
           }
       }
+    }
     }
     const impact = uniforms.impact.value
     if (impact.z > 0 && !save.less && !p.crash) {
@@ -762,6 +794,9 @@ export async function view(canvas) {
       return resized
     },
     resize,
+    setOrbit(next) {
+      orbit = next
+    },
     burst: fx.burst,
     point: stars,
     dispose() {

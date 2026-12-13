@@ -30,8 +30,11 @@ export interface SkiesScene {
     save: unknown,
     reset: boolean,
     rival?: unknown,
+    crowd?: unknown[],
   ): void;
   resize(): void;
+  /** 大屏自由视角：环绕当前跟拍对象；传 null 回到默认跟拍相机 */
+  setOrbit(next: { yaw: number; pitch: number; dist: number } | null): void;
   dispose(): void;
   readonly resized: boolean;
   audio: ReturnType<typeof sound>;
@@ -67,6 +70,7 @@ export async function createSkiesScene(canvas: HTMLCanvasElement, save: unknown)
   return {
     draw: scene.draw,
     resize: scene.resize,
+    setOrbit: scene.setOrbit,
     dispose: scene.dispose,
     get resized() {
       return scene.resized;

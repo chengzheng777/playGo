@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   replay,
   SKIES_COUNTDOWN_MS,
+  SKIES_DROP_GRACE_MS,
   SKIES_RACE_MS,
   SKIES_RESULT_MS,
   SkiesGame,
@@ -128,13 +129,31 @@ describe("skies · 竞速与淘汰", () => {
     expect(game.viewFor("p1").phase).toBe("countdown");
   });
 
-  it("断线玩家本轮 DNF 并被淘汰", () => {
+  it("掉线先给宽限：8 秒内回来还能继续，超时才 DNF 淘汰", () => {
     const now = 1_000;
     const game = new SkiesGame(makePlayers(2), now);
     game.tick(now + SKIES_COUNTDOWN_MS);
     expect(game.setConnected("p2", false)).toBe(true);
+    expect(game.viewFor("p1").players.find((player) => player.id === "p2")?.eliminated).toBe(false);
+
+    game.tick(now + SKIES_COUNTDOWN_MS + 3_000);
+    expect(game.viewFor("p1").players.find((player) => player.id === "p2")?.eliminated).toBe(false);
+
+    game.setConnected("p2", true);
+    game.tick(now + SKIES_COUNTDOWN_MS + SKIES_DROP_GRACE_MS + 1_000);
+    expect(game.viewFor("p1").players.find((player) => player.id === "p2")?.eliminated).toBe(false);
+    expect(game.phase).toBe("race");
+  });
+
+  it("掉线超过宽限：本轮 DNF 并淘汰，只剩一人就结束", () => {
+    const now = 1_000;
+    const game = new SkiesGame(makePlayers(2), now);
+    game.tick(now + SKIES_COUNTDOWN_MS);
+    game.setConnected("p2", false);
+    game.tick(now + SKIES_COUNTDOWN_MS + SKIES_DROP_GRACE_MS + 100);
     expect(game.viewFor("p1").players.find((player) => player.id === "p2")?.eliminated).toBe(true);
-    game.tick(now + SKIES_COUNTDOWN_MS + SKIES_RESULT_MS);
+    expect(game.phase).toBe("result");
+    game.tick(now + SKIES_COUNTDOWN_MS + SKIES_DROP_GRACE_MS + 100 + SKIES_RESULT_MS);
     expect(game.phase).toBe("ended");
     expect(game.outcome?.winnerIds).toEqual(["p1"]);
   });

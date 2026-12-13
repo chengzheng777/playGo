@@ -18,6 +18,8 @@ export const SKIES_RESULT_MS = 5_000;
 export const SKIES_TOLERANCE_S = 0.2;
 /** 最多 8 人；新一局清空名单 */
 export const SKIES_MAX_PLAYERS = 8;
+/** 掉线宽限：这段时间内重连回来还能继续，超时才判 DNF */
+export const SKIES_DROP_GRACE_MS = 8_000;
 
 export interface SkiesProgressSample {
   round: number;
@@ -43,6 +45,8 @@ interface Entry {
   place: number | null;
   score: number;
   eliminated: boolean;
+  /** 掉线时刻；重连会清空 */
+  droppedAt: number | null;
 }
 
 const clamp = (x: number, l: number, h: number) => Math.max(l, Math.min(h, x));
@@ -114,6 +118,7 @@ export class SkiesGame implements PartyGame {
       place: null,
       score: 0,
       eliminated: false,
+      droppedAt: null,
     }));
     this.clock = now;
     this.phaseEndsAt = now + SKIES_COUNTDOWN_MS;
@@ -199,6 +204,20 @@ export class SkiesGame implements PartyGame {
 
   tick(now: number): boolean {
     this.clock = now;
+    if (this.phase === "race") {
+      let dropped = false;
+      for (const entry of this.entries) {
+        if (entry.eliminated || entry.droppedAt === null) continue;
+        if (now - entry.droppedAt < SKIES_DROP_GRACE_MS) continue;
+        entry.eliminated = true;
+        entry.progress = 0;
+        dropped = true;
+      }
+      if (dropped) {
+        if (this.active.length <= 1) this.settle(now);
+        return true;
+      }
+    }
     if (this.phase === "countdown" && now >= this.phaseEndsAt) {
       this.phase = "race";
       this.startedAt = now;
@@ -221,12 +240,7 @@ export class SkiesGame implements PartyGame {
     const entry = this.entries.find((item) => item.player.id === playerId);
     if (!entry || entry.player.connected === connected) return false;
     entry.player.connected = connected;
-    if (!connected && this.phase !== "ended" && !entry.eliminated) {
-      // 掉线即本轮 DNF：直接淘汰，避免整局卡在等待
-      entry.eliminated = true;
-      entry.progress = 0;
-      if (this.phase === "race" && this.active.length <= 1) this.settle(this.clock);
-    }
+    entry.droppedAt = connected ? null : this.clock;
     return true;
   }
 

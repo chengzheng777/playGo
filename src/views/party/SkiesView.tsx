@@ -13,8 +13,9 @@ import "./party.css";
  * 026 键盘天空竞速。
  *
  * 渲染直接用原作者的 Three.js 场景（`src/scene/skies`，MIT 代码 + 原作资源）。
- * 手机本地跑确定性模拟、自己一台相机；大屏没有本地模拟，靠 10Hz 位置帧插值出画面，
- * 相机跟着领跑者。冲线时手机把输入日志交给服务端重放校验。
+ * - 手机：本地确定性模拟，自己的相机，其他玩家作为同场角色显示
+ * - 大屏：默认跟拍某一位玩家（可点名字切换），拖动画面进入自由视角
+ * 冲线时手机把输入日志交给服务端重放校验。
  */
 export function SkiesGameView({ view }: { view: SkiesView }) {
   const state = useAppState();
@@ -52,7 +53,13 @@ interface Hud {
   time: number;
   deaths: number;
   done: boolean;
-  place: number | null;
+}
+
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+
+/** 同一条赛道上并排站：以「自己/跟拍对象」为基准给其他玩家一个横向偏移，免得完全重叠 */
+function laneOffset(index: number, anchor: number): number {
+  return clamp((index - anchor) * 0.7, -1.4, 1.4);
 }
 
 function SkiesPhone({
@@ -71,19 +78,18 @@ function SkiesPhone({
   const sceneRef = useRef<SkiesScene | null>(null);
   const touch = useRef({ x: 0, y: 0, jump: false });
   const center = useRef<{ x: number; y: number; r: number } | null>(null);
-  const [hud, setHud] = useState<Hud>({
-    progress: 0,
-    time: 0,
-    deaths: 0,
-    done: false,
-    place: null,
-  });
+  const frameRef = useRef<SkiesFrameState | null>(frame);
+  const peersRef = useRef(new Map<string, ScreenPlayer>());
+  const laneIndexRef = useRef(new Map<string, number>());
+  const [hud, setHud] = useState<Hud>({ progress: 0, time: 0, deaths: 0, done: false });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [muted, setMuted] = useState(false);
 
   const racing = view.phase === "race" && !!me && !me.eliminated;
+  frameRef.current = frame;
+  laneIndexRef.current = new Map(view.players.map((player, index) => [player.id, index]));
 
   const enterFullscreen = useCallback(async () => {
     const element = rootRef.current;
@@ -192,8 +198,30 @@ function SkiesPhone({
       }
 
       if (scene) {
+        const crowd: unknown[] = [];
+        const current = frameRef.current;
+        if (current && current.round === view.round) {
+          for (const item of current.players) {
+            if (item.id === youId) continue;
+            let peer = peersRef.current.get(item.id);
+            if (!peer) {
+              peer = new ScreenPlayer(view.stage);
+              peersRef.current.set(item.id, peer);
+            }
+            const lane = laneIndexRef.current;
+            peer.target(
+              item.x + laneOffset(lane.get(item.id) ?? 0, lane.get(youId) ?? 0),
+              item.y,
+              starts[view.stage] + item.s,
+            );
+          }
+        }
+        for (const peer of peersRef.current.values()) {
+          peer.update(dt);
+          crowd.push(peer.p);
+        }
         scene.audio.update(sim.p, false);
-        scene.draw(sim.p, sim.time, dt, u, recenter, undefined);
+        scene.draw(sim.p, sim.time, dt, u, recenter, undefined, crowd);
         recenter = false;
       }
 
@@ -219,7 +247,6 @@ function SkiesPhone({
           time: ticks * SKIES_STEP,
           deaths,
           done: prev.done || done,
-          place: prev.place,
         }));
       }
 
@@ -270,22 +297,23 @@ function SkiesPhone({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       sceneRef.current = null;
+      peersRef.current.clear();
       scene?.dispose();
       touch.current.x = 0;
       touch.current.y = 0;
       touch.current.jump = false;
     };
-  }, [racing, view.round, view.stage]);
+  }, [racing, view.round, view.stage, youId]);
 
   const countdown =
     view.deadline === null ? 0 : Math.max(0, Math.ceil((view.deadline - now) / 1000));
-  const place = hud.place ?? me?.place ?? null;
+  const place = me?.place ?? null;
 
   if (me?.eliminated) {
     return (
       <div className="skies-full">
         <div className="skies-banner warn">你被淘汰了 · 看别人跑</div>
-        <SkiesBoard view={view} frame={frame} compact />
+        <SkiesBoard view={view} frame={frame} />
       </div>
     );
   }
@@ -403,12 +431,22 @@ function SkiesPhone({
 function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState | null }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameRef = useRef<SkiesFrameState | null>(frame);
-  const stageRef = useRef(view.stage);
+  const focusRef = useRef<string | null>(null);
+  const freeRef = useRef(false);
+  const orbitRef = useRef({ yaw: 0, pitch: 0.24, dist: 7.4 });
+  const dragRef = useRef<{ x: number; y: number } | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [free, setFree] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const racing = view.phase === "race";
 
+  const alive = view.players.filter((player) => !player.eliminated);
+  const fallback = alive[0]?.id ?? null;
+  const focus = focusId && alive.some((player) => player.id === focusId) ? focusId : fallback;
+
   frameRef.current = frame;
-  stageRef.current = view.stage;
+  focusRef.current = focus;
+  freeRef.current = free;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -420,12 +458,12 @@ function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState 
     let last = performance.now();
     let recenter = true;
     const players = new Map<string, ScreenPlayer>();
-    const save = { less: false, aura: 0, trail: 0, stage: stageRef.current };
+    const save = { less: false, aura: 0, trail: 0, stage: view.stage };
 
     const playerOf = (id: string) => {
       let player = players.get(id);
       if (!player) {
-        player = new ScreenPlayer(stageRef.current);
+        player = new ScreenPlayer(view.stage);
         players.set(id, player);
       }
       return player;
@@ -437,19 +475,34 @@ function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState 
       last = stamp;
 
       const current = frameRef.current;
-      let leader: ScreenPlayer | null = null;
       if (current) {
         for (const item of current.players) {
-          playerOf(item.id).target(item.x, item.y, item.s);
-        }
-        for (const item of current.players) {
-          const candidate = playerOf(item.id);
-          if (!leader || candidate.s > leader.s) leader = candidate;
+          playerOf(item.id).target(item.x, item.y, starts[view.stage] + item.s);
         }
       }
       for (const player of players.values()) player.update(dt);
-      scene.audio.update(leader?.p ?? playerOf("solo").p, false);
-      scene.draw((leader ?? playerOf("solo")).p, stamp / 1000, dt, save, recenter, undefined);
+
+      const focused =
+        (focusRef.current && players.get(focusRef.current)) || players.values().next().value;
+      if (!focused) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
+
+      const crowd: unknown[] = [];
+      const order = [...players.keys()];
+      const anchor = Math.max(0, order.indexOf(focusRef.current ?? ""));
+      for (const [id, player] of players) {
+        if (id === focusRef.current) continue;
+        crowd.push({
+          ...player.p,
+          x: player.p.x + laneOffset(order.indexOf(id), anchor),
+        });
+      }
+
+      scene.setOrbit(freeRef.current ? orbitRef.current : null);
+      scene.audio.update(focused.p, false);
+      scene.draw(focused.p, stamp / 1000, dt, save, recenter, undefined, crowd);
       recenter = false;
       raf = requestAnimationFrame(loop);
     };
@@ -476,7 +529,7 @@ function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState 
       cancelAnimationFrame(raf);
       scene?.dispose();
     };
-  }, [racing]);
+  }, [racing, view.stage]);
 
   const ranked = [...view.players]
     .filter((player) => !player.eliminated)
@@ -485,23 +538,99 @@ function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState 
 
   return (
     <div className="skies-screen-stage">
-      <canvas ref={canvasRef} className="skies-canvas" />
+      <canvas
+        ref={canvasRef}
+        className="skies-canvas"
+        onPointerDown={(event) => {
+          dragRef.current = { x: event.clientX, y: event.clientY };
+          event.currentTarget.setPointerCapture(event.pointerId);
+          if (!free) setFree(true);
+        }}
+        onPointerMove={(event) => {
+          const drag = dragRef.current;
+          if (!drag) return;
+          orbitRef.current.yaw -= (event.clientX - drag.x) * 0.006;
+          orbitRef.current.pitch = clamp(
+            orbitRef.current.pitch + (event.clientY - drag.y) * 0.004,
+            0.06,
+            1.35,
+          );
+          drag.x = event.clientX;
+          drag.y = event.clientY;
+        }}
+        onPointerUp={() => {
+          dragRef.current = null;
+        }}
+        onPointerCancel={() => {
+          dragRef.current = null;
+        }}
+        onWheel={(event) => {
+          orbitRef.current.dist = clamp(
+            orbitRef.current.dist * (1 + event.deltaY * 0.0012),
+            3.2,
+            18,
+          );
+        }}
+      />
       <div className="skies-screen-hud">
         <div className="skies-screen-title">
           <b>{view.stageName}</b>
           <span>
             第 {view.round}/{view.totalRounds} 轮 · {view.phase === "race" ? "比赛中" : "准备"}
+            {free ? " · 自由视角（拖动转、滚轮缩放）" : " · 拖动画面可转视角"}
           </span>
         </div>
         <div className="skies-rank">
           {ranked.map((player) => (
-            <RankRow
+            <button
+              type="button"
               key={player.id}
-              player={player}
-              liveS={live.get(player.id)?.s ?? null}
-              stageLength={view.stageLength}
-            />
+              className={`skies-rank-row${player.id === focus ? " active" : ""}`}
+              onClick={() => {
+                setFocusId(player.id);
+                setFree(false);
+              }}
+            >
+              <span className="party-avatar sm">{player.avatar.text}</span>
+              <span className="skies-name">{player.name}</span>
+              <span className="skies-bar">
+                <i
+                  style={{
+                    width: `${Math.round(
+                      clamp(
+                        Math.max(player.progress, (live.get(player.id)?.s ?? 0) / view.stageLength),
+                        0,
+                        1,
+                      ) * 100,
+                    )}%`,
+                  }}
+                />
+              </span>
+              {player.finished && player.time !== null ? (
+                <span className="skies-time">{player.time.toFixed(2)}s</span>
+              ) : (
+                <span className="skies-time dim">
+                  {Math.round(
+                    Math.max(player.progress, (live.get(player.id)?.s ?? 0) / view.stageLength) *
+                      view.stageLength,
+                  )}
+                  m
+                </span>
+              )}
+            </button>
           ))}
+          <div className="skies-cam-row">
+            <span className="skies-hint">点名字跟拍某人</span>
+            <button
+              type="button"
+              className={`skies-icon${free ? " on" : ""}`}
+              onClick={() => {
+                setFree((value) => !value);
+              }}
+            >
+              {free ? "跟随视角" : "自由视角"}
+            </button>
+          </div>
         </div>
       </div>
       {error && <div className="skies-banner warn">{error}</div>}
@@ -509,41 +638,7 @@ function SkiesScreen({ view, frame }: { view: SkiesView; frame: SkiesFrameState 
   );
 }
 
-function RankRow({
-  player,
-  liveS,
-  stageLength,
-}: {
-  player: SkiesPlayerView;
-  liveS: number | null;
-  stageLength: number;
-}) {
-  const progress = Math.max(player.progress, liveS === null ? 0 : liveS / stageLength);
-  return (
-    <div className={`skies-rank-row${player.eliminated ? " out" : ""}`}>
-      <span className="party-avatar sm">{player.avatar.text}</span>
-      <span className="skies-name">{player.name}</span>
-      <span className="skies-bar">
-        <i style={{ width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%` }} />
-      </span>
-      {player.finished && player.time !== null ? (
-        <span className="skies-time">{player.time.toFixed(2)}s</span>
-      ) : (
-        <span className="skies-time dim">{Math.round(progress * stageLength)}m</span>
-      )}
-    </div>
-  );
-}
-
-function SkiesBoard({
-  view,
-  frame,
-  compact = false,
-}: {
-  view: SkiesView;
-  frame: SkiesFrameState | null;
-  compact?: boolean;
-}) {
+function SkiesBoard({ view, frame }: { view: SkiesView; frame: SkiesFrameState | null }) {
   const live = new Map(frame?.players.map((player) => [player.id, player]) ?? []);
   const rows = [...view.players]
     .filter((player) => !player.eliminated || view.phase !== "race")
@@ -555,24 +650,38 @@ function SkiesBoard({
     });
 
   return (
-    <div className={`skies-board${compact ? " compact" : ""}`}>
+    <div className="skies-board">
       {rows.map((player) => (
-        <div key={player.id} className={`skies-row${player.eliminated ? " out" : ""}`}>
-          <span className="party-avatar sm">{player.avatar.text}</span>
-          <span className="skies-name">{player.name}</span>
-          {player.invalid && <span className="skies-tag warn">校验失败</span>}
-          <span className="skies-bar">
-            <i
-              style={{
-                width: `${Math.round(
-                  Math.max(player.progress, (live.get(player.id)?.s ?? 0) / view.stageLength) * 100,
-                )}%`,
-              }}
-            />
-          </span>
-          <span className="skies-score">{player.score} 分</span>
-        </div>
+        <BoardRow
+          key={player.id}
+          player={player}
+          liveS={live.get(player.id)?.s ?? null}
+          stageLength={view.stageLength}
+        />
       ))}
+    </div>
+  );
+}
+
+function BoardRow({
+  player,
+  liveS,
+  stageLength,
+}: {
+  player: SkiesPlayerView;
+  liveS: number | null;
+  stageLength: number;
+}) {
+  const progress = Math.max(player.progress, liveS === null ? 0 : liveS / stageLength);
+  return (
+    <div className={`skies-row${player.eliminated ? " out" : ""}`}>
+      <span className="party-avatar sm">{player.avatar.text}</span>
+      <span className="skies-name">{player.name}</span>
+      {player.invalid && <span className="skies-tag warn">校验失败</span>}
+      <span className="skies-bar">
+        <i style={{ width: `${Math.round(clamp(progress, 0, 1) * 100)}%` }} />
+      </span>
+      <span className="skies-score">{player.score} 分</span>
     </div>
   );
 }
