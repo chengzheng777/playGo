@@ -1,0 +1,7 @@
+room JXPW
+vote phase reached
+carol offline: room.connected= false
+AFTER RECONNECT: {"carolRoomConnected":true,"carolPartyConnected":false,"hostRoomConnected":true,"hostPartyConnected":false,"phase":"vote","votedIds":[],"version":8}
+EARLY REVEAL: {"phase":"reveal","votedIds":["p-ef7a2ca9","p-e00fa1f1"],"carolId":"p-7499795e","carolHadVoted":false,"tally":[{"playerId":"p-ef7a2ca9","votes":0},{"playerId":"p-e00fa1f1","votes":0},{"playerId":"p-7499795e","votes":0}],"scores":[{"playerId":"p-ef7a2ca9","score":0},{"playerId":"p-e00fa1f1","score":0},{"playerId":"p-7499795e","score":0}],"version":10}
+AFTER LEAVE: {"aInRoomPlayers":false,"aInPartyPlayers":true,"aPartyConnected":true,"phase":"vote","votedIds":[]}
+RESULT_JSON {"code":"JXPW","reconnect":{"carolRoomConnected":true,"carolPartyConnected":false,"hostRoomConnected":true,"hostPartyConnected":false,"phase":"vote","votedIds":[],"version":8},"earlyReveal":{"phase":"reveal","votedIds":["p-ef7a2ca9","p-e00fa1f1"],"carolId":"p-7499795e","carolHadVoted":false,"tally":[{"playerId":"p-ef7a2ca9","votes":0},{"playerId":"p-e00fa1f1","votes":0},{"playerId":"p-7499795e","votes":0}],"scores":[{"playerId":"p-ef7a2ca9","score":0},{"playerId":"p-e00fa1f1","score":0},{"playerId":"p-7499795e","score":0}],"version":10},"leaveRoom":{"aInRoomPlayers":false,"aInPartyPlayers":true,"aPartyConnected":true,"phase":"vote","votedIds":[]}}
