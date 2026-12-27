@@ -1,6 +1,6 @@
 # 026 · 键盘天空竞速（Keyboard Skies 多人版）
 
-- 状态：active（M0 已实现：服务端引擎、重放校验、协议；手机横屏全屏 3D、大屏实时画面已接入原作渲染器与资源）
+- 状态：active（M0 已实现：服务端引擎、重放校验、协议；手机横屏全屏 3D、大屏实时画面已接入原作渲染器与资源。**2026-12-27 起目录状态为「开发中」，入口暂时屏蔽；见 [027](027-game-availability.md)**）
 - 上手难度：简单（一句话：跑、跳、别掉下去，第一个冲线）
 - 关联：`shared/skies/`、`server/games/skies.ts`、`shared/protocol.ts`、`src/views/SkiesView.tsx`、`src/views/ScreenSkies.tsx`、`docs/PROTOCOL.md`
 - 新增消息：`skies.progress`（C→S）、`skies.frame`（S→C）

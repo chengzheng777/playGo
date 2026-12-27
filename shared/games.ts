@@ -213,7 +213,7 @@ const RAW_CATALOG: readonly GameMeta[] = [
   },
 ];
 
-/** 已经做完、能在目录里开局游戏；没做完的会显示成「未开放」 */
+/** 可以在目录里开局游戏的游戏；不在集合里的显示成「开发中」，暂不开放 */
 const IMPLEMENTED = new Set<GameId>([
   "yiyu",
   "color",
@@ -227,7 +227,6 @@ const IMPLEMENTED = new Set<GameId>([
   "defuse",
   "lockpick",
   "werewolf",
-  "skies",
 ]);
 
 export const GAME_CATALOG: readonly GameMeta[] = RAW_CATALOG.map((game) => ({
