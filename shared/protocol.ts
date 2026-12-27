@@ -805,6 +805,14 @@ export type PartyGameAction =
   | WerewolfAction
   | SkiesAction;
 
+/* ---------- 028 手机当摄像头（WebRTC） ---------- */
+
+/** WebRTC SDP；服务端只转发，不解析、不存储。 */
+export interface CameraDescription {
+  type: "offer" | "answer";
+  sdp: string;
+}
+
 export type ErrorCode =
   | "PROTOCOL_ERROR"
   | "ROOM_NOT_FOUND"
@@ -862,6 +870,12 @@ export type ClientMessage =
       type: "skies.progress";
       data: { round: number; seq: number; s: number; x: number; y: number; finished: boolean };
     })
+  | (Envelope & { type: "camera.join"; data: { code: string } })
+  | (Envelope & { type: "camera.watch"; data: { active: boolean } })
+  | (Envelope & {
+      type: "camera.signal";
+      data: { description: CameraDescription };
+    })
   | (Envelope & { type: "ping"; data: { t: number } });
 
 export type ServerMessage =
@@ -898,6 +912,8 @@ export type ServerMessage =
         players: { id: string; s: number; x: number; y: number; finished: boolean }[];
       };
     }
+  | { v: 1; type: "camera.peer"; data: { connected: boolean } }
+  | { v: 1; type: "camera.signal"; data: { description: CameraDescription } }
   | { v: 1; type: "pong"; data: { t: number; serverTime: number } }
   | { v: 1; type: "ack"; data: { id: string } }
   | { v: 1; type: "error"; data: { code: ErrorCode; message: string; fatal?: boolean } };

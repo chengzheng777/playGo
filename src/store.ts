@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { defaultAvatar } from "../shared/avatars";
 import type {
   Avatar,
+  CameraDescription,
   ChatMessage,
   ClientMessage,
   ColorView,
@@ -19,6 +20,7 @@ import type {
   YiyuView,
 } from "../shared/protocol";
 import { DEFAULT_DRAW_SETTINGS, DEFAULT_SETTINGS } from "../shared/protocol";
+import { emitCameraEvent } from "./lib/camera-link";
 import { lobbyMotion } from "./lib/lobby-motion";
 
 const NAME_KEY = "playgo:name";
@@ -138,6 +140,9 @@ class Store {
   private attempts = 0;
   private reconnectTimer: number | undefined;
   private closedByUs = false;
+  /** 大屏摄像头弹窗是否要观看；重连后收到 room.state 再补发 camera.watch。 */
+  private cameraWatchWanted = false;
+  private cameraWatchSent = false;
 
   constructor() {
     const route = readRoute();
@@ -341,6 +346,22 @@ class Store {
     this.openSocket(false);
   }
 
+  /** 大屏摄像头弹窗打开/关闭时调用；重连时等 room.state 回来再补发。 */
+  watchCamera(active: boolean): void {
+    this.cameraWatchWanted = active;
+    this.cameraWatchSent = false;
+    if (this.socket?.readyState === WebSocket.OPEN && this.state.room && this.state.you) {
+      this.send({ v: 1, type: "camera.watch", data: { active } });
+      this.cameraWatchSent = active;
+    }
+  }
+
+  /** 大屏端发送 WebRTC answer；断线时直接丢弃，不缓存旧 SDP。 */
+  sendCameraSignal(description: CameraDescription): void {
+    if (this.socket?.readyState !== WebSocket.OPEN) return;
+    this.send({ v: 1, type: "camera.signal", data: { description } });
+  }
+
   /** 大厅像素房里移动；位置只是装饰，服务端会做边界校验 */
   movePlayer(x: number, z: number, facing: number): void {
     const { room, you } = this.state;
@@ -536,6 +557,7 @@ class Store {
 
     socket.onopen = () => {
       this.attempts = 0;
+      this.cameraWatchSent = false;
       this.set({ conn: "open" });
       this.flush();
       if (resume) this.resumeSession();
@@ -554,6 +576,7 @@ class Store {
     socket.onclose = () => {
       if (this.socket !== socket) return;
       this.socket = null;
+      this.cameraWatchSent = false;
       this.onSocketClosed();
     };
 
@@ -690,6 +713,10 @@ class Store {
           serverOffset: serverTime - Date.now(),
         });
         if (!wasLobby && !isScreenView) history.replaceState(null, "", `/r/${room.code}`);
+        if (this.cameraWatchWanted && !this.cameraWatchSent) {
+          this.send({ v: 1, type: "camera.watch", data: { active: true } });
+          this.cameraWatchSent = true;
+        }
         return;
       }
 
@@ -724,6 +751,16 @@ class Store {
         this.set({
           skiesFrame: { seq, round: message.data.round, players: message.data.players },
         });
+        return;
+      }
+
+      case "camera.peer": {
+        emitCameraEvent({ type: "peer", connected: message.data.connected });
+        return;
+      }
+
+      case "camera.signal": {
+        emitCameraEvent({ type: "signal", description: message.data.description });
         return;
       }
 

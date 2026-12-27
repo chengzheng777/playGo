@@ -893,6 +893,104 @@ async function main() {
   skHost.close();
   skA.close();
 
+  console.log("\n手机摄像头（WebRTC 信令）");
+  const camHost = new Client("摄像头大屏");
+  await camHost.connect();
+  camHost.send("room.create", { name: "CamHost", role: "screen" });
+  const camCreated = await camHost.next((m) => m.type === "room.created");
+  const camCode = camCreated.data.room.code;
+  await camHost.next((m) => m.type === "room.state" && m.data.room.code === camCode);
+
+  const camPlayer = new Client("普通玩家");
+  await camPlayer.connect();
+  camPlayer.send("room.join", { code: camCode, name: "CamPlayer", role: "player" });
+  await camPlayer.next((m) => m.type === "room.state" && m.data.room.code === camCode);
+  camPlayer.send("camera.watch", { active: true });
+  const camPlayerDenied = await camPlayer.next(
+    (m) => m.type === "error" && m.data.code === "BAD_PHASE",
+  );
+  check("普通玩家不能观看手机摄像头", /只有大屏/.test(camPlayerDenied.data.message));
+
+  camHost.send("camera.watch", { active: true });
+  const camWaiting = await camHost.next(
+    (m) => m.type === "camera.peer" && m.data.connected === false,
+  );
+  check("大屏开始观看时摄像头未连接", camWaiting.data.connected === false);
+
+  const previewBeforeCamera = await fetch(`${BASE}/api/rooms/${camCode}`).then((r) => r.json());
+  const camPhone = new Client("手机摄像头");
+  await camPhone.connect();
+  camPhone.send("camera.join", { code: camCode });
+  const camPeerReady = await camPhone.next(
+    (m) => m.type === "camera.peer" && m.data.connected === true,
+  );
+  const camViewerSeesCamera = await camHost.next(
+    (m) => m.type === "camera.peer" && m.data.connected === true,
+  );
+  check(
+    "手机摄像头加入后两端互相看到",
+    camPeerReady.data.connected && camViewerSeesCamera.data.connected,
+  );
+
+  const previewAfterCamera = await fetch(`${BASE}/api/rooms/${camCode}`).then((r) => r.json());
+  check(
+    "摄像头连接不改变座位和房态",
+    JSON.stringify(previewBeforeCamera) === JSON.stringify(previewAfterCamera),
+  );
+
+  const camPhone2 = new Client("第二台手机");
+  await camPhone2.connect();
+  camPhone2.send("camera.join", { code: camCode });
+  const camBusy = await camPhone2.next((m) => m.type === "error" && m.data.code === "BAD_PHASE");
+  check("同一个房间只允许一路手机摄像头", /已有另一台手机/.test(camBusy.data.message));
+
+  const offer = { type: "offer", sdp: "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n" };
+  camPhone.send("camera.signal", { description: offer });
+  const relayedOffer = await camHost.next((m) => m.type === "camera.signal");
+  check(
+    "手机 offer 只转发给大屏",
+    relayedOffer.data.description.type === "offer" &&
+      relayedOffer.data.description.sdp === offer.sdp,
+  );
+
+  const answer = { type: "answer", sdp: "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\n" };
+  camHost.send("camera.signal", { description: answer });
+  const relayedAnswer = await camPhone.next((m) => m.type === "camera.signal");
+  check(
+    "大屏 answer 只转发给手机",
+    relayedAnswer.data.description.type === "answer" &&
+      relayedAnswer.data.description.sdp === answer.sdp,
+  );
+
+  const otherScreen = new Client("另一块大屏");
+  await otherScreen.connect();
+  otherScreen.send("room.join", { code: camCode, name: "CamScreen2", role: "spectator" });
+  await otherScreen.next((m) => m.type === "room.state" && m.data.room.code === camCode);
+  otherScreen.send("camera.watch", { active: true });
+  const viewerBusy = await otherScreen.next(
+    (m) => m.type === "error" && m.data.code === "BAD_PHASE",
+  );
+  check("同一个房间只允许一块大屏观看", /另一块大屏/.test(viewerBusy.data.message));
+
+  camHost.send("camera.watch", { active: false });
+  const camViewerLeft = await camPhone.next(
+    (m) => m.type === "camera.peer" && m.data.connected === false,
+  );
+  check("大屏停止观看后手机收到对端离线", camViewerLeft.data.connected === false);
+
+  camHost.send("camera.watch", { active: true });
+  await camPhone.next((m) => m.type === "camera.peer" && m.data.connected === true);
+  camPhone.close();
+  const viewerPeerGone = await camHost.next(
+    (m) => m.type === "camera.peer" && m.data.connected === false,
+  );
+  check("手机摄像头断开后大屏收到对端离线", viewerPeerGone.data.connected === false);
+
+  camPhone2.close();
+  otherScreen.close();
+  camPlayer.close();
+  camHost.close();
+
   wwHost.close();
   for (const client of wwGuests) client.close();
   partyHost.close();
