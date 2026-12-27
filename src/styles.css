@@ -4948,9 +4948,10 @@ select {
 }
 
 .look-candy .join-sit-btn.ready {
-  background: rgba(44, 26, 51, 0.1);
-  color: var(--c-ink);
-  box-shadow: none;
+  background: var(--c-cta);
+  color: var(--c-cta-ink);
+  box-shadow: var(--c-cta-shadow);
+  animation: none;
 }
 
 .look-candy .joystick {

@@ -135,8 +135,10 @@ export function JoinRoomView() {
           ? "座位都坐满了"
           : mode === "scene"
             ? nearSeat !== null
-              ? "按「坐下」加入房间"
-              : "走到空椅子旁"
+              ? "点「坐下加入」进入房间"
+              : coarsePointer
+                ? "拖动摇杆或点空椅，走到椅子旁"
+                : "走到空椅子旁，或点空椅"
             : "点一把空椅子";
 
   const lookClass =
@@ -250,14 +252,14 @@ export function JoinRoomView() {
           </span>
         </div>
 
-        {preview && mode === "scene" && canSit && (
+        {preview && mode === "scene" && canSit && nearSeat !== null && (
           <button
-            className={`btn btn-primary join-sit-btn${nearSeat !== null ? " ready" : ""}`}
+            className="btn btn-primary join-sit-btn ready"
             type="button"
-            disabled={nearSeat === null || busy}
+            disabled={busy}
             onClick={requestSit}
           >
-            {sitting ? "入座中…" : nearSeat !== null ? "坐下加入" : "先走到椅子旁"}
+            {sitting ? "入座中…" : "坐下加入"}
           </button>
         )}
 
