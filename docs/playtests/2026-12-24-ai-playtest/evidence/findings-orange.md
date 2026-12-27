@@ -1,6 +1,7 @@
 # AI-橙 · 测试发现
 
 ## 谁最可能（most-likely） 2026-12-24 20:24
+
 - 结果：打满 8/8 轮后 `party.phase = "ended"`（3 人得分 4/3/1，未触发加赛）。AI-橙 1 分，第 3 名；AI-绿 4 分第 1，AI-蓝 3 分第 2。`outcome = { result: "win", winnerIds: ["p-b4a988ee"] }`（AI-绿）。
 - 过程：8 轮都是 question(4s) → vote(20s，全员投完提前 reveal) → reveal(7s)；我 8 次投票都 `confirmed`。实测 question≈4000ms、vote deadline≈20000ms、reveal deadline≈7000ms（有 1 次读数为 7001ms，属轮询抖动）。8 轮均核对：tally 降序、票数合计=已投人数，最高票者 +1，`scores` 与 baseline 的差值均与 tally 相符（无漏加/多加）。
 - 匿名/私有信息：question/vote 阶段所有轮次 `tally` 均为 `[]`；`votedIds` 只含已投票者 id，未出现「投票人→被投人」映射；未发现别人私有信息泄漏。
@@ -11,6 +12,7 @@
 - 证据文件：`orange-most-likely.log.jsonl`（逐次 transition/reveal/probe/vote）、`orange-most-likely-run.json`（全量结构化记录）。
 
 ## 两真一假（two-truths） 2026-12-24 20:27
+
 - 结果：完整打到 ended；3 位主角依次为 AI-蓝 → AI-橙 → AI-绿，3 轮 vote/reveal 都完成。最终 `scores` AI-蓝 2、AI-橙 2、AI-绿 2，`outcome={result:"draw",winnerIds:["p-dffee518","p-d6b92b38","p-b4a988ee"]}`（三人并列）；但该分数受下方 bug 污染，不可信。
 - **[bug 已复现] `vote` 的 `index` 在服务端 zod 校验中被剥掉，猜对永远无法得分、主角白拿分。**
   - 证据 r1（主角 AI-蓝，lines=`["我是负责蓝色座位的 AI 测试员","我上一局在「谁最可能」里拿了第二名","我能闻到房间里咖啡的香味"]`，`lieIndex:2`）：我发 `{type:"vote",index:2}`（arena 回显 `action.index=2`，随后 `votedIds` 含我 p-d6b92b38 与 AI-绿）；reveal 却是 `{lieIndex:2,votes:[0,0,0],subjectPoints:2,correctIds:[]}`，分数 AI-蓝 2 / 橙 0 / 绿 0。我 index=2 明明等于 lieIndex 却没 +1；两票都没落进任何选项，主角白得 2 分。
@@ -24,6 +26,7 @@
 - 证据文件：`orange-two-truths.log.jsonl`、`orange-two-truths-run.json`（含每轮 lines、reveal、scores 基线与增量、索引丢失证据）。
 
 ## 同一秒（sync-tap） 2026-12-24 20:31
+
 - 结果：一次通过 **12/12 关**，全程 0 失误，`livesLeft=3` 未扣；`phase="ended"`，`level=12`，`outcome={result:"win",winnerIds:["p-dffee518","p-d6b92b38","p-b4a988ee"]}`（三人都算赢家）。我的 12 次 tap 全部成功（每 window 一次，scheduledAt 只比共同 target=deadline-700 晚 0.04–0.95ms）；各关 `deltaMs` = 4,2,3,4,9,4,3,2,6,3,8,8（第12关取 ended 视图），都 ≤ 当关阈值；`lastError` 始终 null；`errorsSeen=[]`。
 - **[bug] 随机等待被算进 window 而不是放在 window 之前：ready 固定 1.5s，window 变成 2.1–4.4s。** 实测 12 次 ready 的 `deadline - serverTime` 全为 1499–1500ms（spec：随机 1.5–4s）；12 次 window 的 `deadline - serverTime` = 3978.6, 2560.3, 3959.1, 2113.8, 2225.0, 3826.2, 3626.1, 2906.8, 4388.3, 2598.7, 3378.9, 3439.9ms（spec：固定 2s 窗口）；window 实际在 ready deadline 后仅 12–44ms 就打开（若按 spec 应在 1.5–4s 随机等待后才打开）。根因：`server/games/sync-tap.ts:96-101` 在 ready 到点时才算 `extra = random*2500`，却同 tick 立即 `phase="window"` 并 `phaseEndsAt = now + extra + 2000`，所以 ready 永远 1.5s、随机延迟全变成 window 时长。后果：按「数拍子」到倒计时结束+1.5s 就能预知 window 开放，spec 的随机等待防数拍子设计失效（且 deadline 一直可见）。修复方向（未改源码）：把 extra 放到 ready 的 deadline 里、进入 window 时 deadline=now+2000。
 - **[疑问]** 第 12 关成功后 `settle` 直接置 `phase="ended"`（`server/games/sync-tap.ts:139-142`），没有再经过 result 3s；本局 `result` 阶段只观测到 level 1–11（11 条），level 12 的 `deltaMs=8`/`lastError=null` 只在 ended 视图里。spec 写「每关流程 5. 结算 3 秒」；单测也按立即 ended 固化。最终关是否也要结算画面请裁定。
@@ -32,6 +35,7 @@
 - 证据文件：`orange-sync-tap.log.jsonl`、`orange-sync-tap-run.json`（含 ready/window 的 serverTime 对照、12 次 tap 的 scheduledAt 与 confirm、全部 result 校验）。
 
 ## 一起 UNO（uno） 2026-12-24 20:34
+
 - 结果：**AI-橙 获胜**，`winnerId=p-d6b92b38`；ended 时手牌 AI-橙 0 张 / AI-蓝 3 张 / AI-绿 3 张，`lastEvent="AI-橙 打完手牌，获胜！"`。我方共 23 次动作（21 出牌 + 2 摸牌 + 0 pass）全部成功；23/23 action-check ok，0 invariant violation，`errorsSeen=[]`。观察到 77 个状态采样，version 152→234（轮询间隔内漏了 6 个中间 version，非游戏错误）。
 - 动作/规则核对（我的动作）：wild4 选红 → AI-绿 7→11 且被跳过，轮到 AI-蓝（v152→153）；wild 选红 → 轮到 AI-绿（v154→155）；红 skip → 跳过绿到蓝（v169→170）；黄 draw2 → 绿 1→3 并跳过到蓝（v182→183）；绿 reverse → direction 1→-1、轮到 AI-蓝（v205→206）；绿 reverse → direction -1→1、轮到 AI-绿（v221→222）。13 张数字牌的颜色/数字匹配、下家、手牌数均与我独立算的预期一致。2 次摸牌都是无牌可出→手牌 +1 且自动轮到下家。
 - 隐私/视图：viewKeys 稳定为 gameId,phase,players,turnPlayerId,direction,currentColor,discardTop,drawCount,hand,playableIds,mustDraw,lastEvent(,winnerId)；players 元素只有 id,name,avatar,handCount,connected（无 hand）；我的 hand.length 恒等于 players[我].handCount；非我回合 playableIds 恒为 []（77 采样）；我回合且非 mustDraw 时，我按规则独立过滤出的可出牌集合与 playableIds 完全相等（0 不符）。未见别人手牌/私有字段泄漏。
@@ -41,6 +45,7 @@
 - 证据文件：`orange-uno.log.jsonl`、`orange-uno-run.json`。
 
 ## 一愚惊人（yiyu） 2026-12-24 20:39
+
 - 结果：6 轮，橙队 B **3 : 2** 青队 A，**winnerTeam=B**。我 3 次描述都得分：r2 talk「粽子」、r4 lip「雨伞」、r6 lip「迟到」；A 得 r3 act「猫头鹰」（绿 describe→correct）与 r5 rush「七上八下」（绿 guess 命中，winnerName=AI-绿）。r1 A 蓝 rush「游泳池」无人猜中→skip 无分。模式序列 rush,talk,act,lip,rush,lip 无连续重复；队 A,B,A,B,A,B、描述者 A 蓝绿蓝/B 橙 均正确。
 - 校验：6/6 轮 scoringOk（delta、expectedTeam、score>=3→ended、winnerTeam 全符）；deadline=19999–20000ms (roundSeconds=20)；privacy violations=0（非描述者 turn 无 word 键/整份 state 无词，描述者有，reveal 后公开）；errors=[]；我 actions: 3 次 say 线索 + 3 次 correct + r1 6 次 guess。
 - Rush 实测：r1 我 guess 6 个均错，AI-绿也多次错，AI-蓝最后发 skip，0 分；r5 AI-绿以 guess「七上八下」命中 → 其队 A +1（winnerName=绿）。我的候选启发式 r5 没产出候选，未 guess。
@@ -49,6 +54,7 @@
 - 证据文件：`orange-yiyu.log.jsonl`、`orange-yiyu-run.json`。
 
 ## 你画我猜（draw） 2026-12-24 20:42
+
 - 结果：3/3 轮后 `phase=ended`；scores 蓝 9（timeMs 30401）> 橙 6（60316）> 绿 5（62773），按分数→timeMs 蓝获胜；`lastEvent="AI-蓝 获胜！"`。3/3 reveal 校验通过（score 增量、timeMs、allCorrect、drawerPoints、result.guessers=correctGuessers）。privacy violations 0，errors=[]。
 - 轮次（覆盖 allCorrect=true 与 false）：
   - r1 蓝画「蜡烛」：我（橙）故意不猜等超时；绿 2773ms 猜中得 5；`allCorrect=false, drawerPoints=1`→蓝 +1；timeMs 蓝/橙 +30000，绿 +2773。
@@ -59,6 +65,7 @@
 - 证据文件：`orange-draw.log.jsonl`、`orange-draw-run.json`。
 
 ## 拍颜色（color） 2026-12-24 20:44
+
 - 结果：3 轮 ended，**AI-绿 274.6 > AI-橙 269.6 > AI-蓝 259.5**；`winnerId=p-b4a988ee`（绿），winnerIsHighest=true，`lastEvent="AI-绿 总分最高，获胜！"`；3/3 reveal 校验通过，`errorsSeen=[]`，privacy violations=0。
 - 各轮（target / 每人 rgb:distance→points）：
   - r1 樱花粉 #FFB7C5：蓝/橙/绿都精确命中 (255,183,197) → 0→100；全员提交提前 reveal（约 2.94s）。
@@ -71,6 +78,7 @@
 - 证据文件：`orange-color.log.jsonl`、`orange-color-run.json`。
 
 ## 协作开锁（lockpick） 2026-12-24 20:47
+
 - 结果：**5/5 全通关**，`phase=ended, solvedCount=5, attemptsLeft=3`，`outcome={result:"win",winnerIds:[蓝,橙,绿]}`（全队）；最后一个 `lastGuess=[8,6,8,9], lastGuessOk=true`。初始 deadline−now≈719943ms（12 分钟）；errors=[]。
 - 五关（我的 clues / 我提交）：1「第 1 位是 3；第 1 位 + 第 3 位 = 8」；2「第 1 位是 7；第 3 位 + 第 4 位 = 16」；3「第 4 位是 5；第 2 位比第 1 位大 4」；4「第 1 位是 4；第 1 位 + 第 3 位 = 13」→ 解 4290 等 1100ms 提交成功；5「第 2 位是 6；第 1 位 + 第 2 位 = 14」→ 解 8689 提交 → ended。所有 stage 起始 attemptsLeft=3、solvedCount 逐关 +1（0..5）。
 - 第 3 关有一次错误提交：v305 `lastGuess=4045,lastGuessOk=false,attemptsLeft=2`（仍 stage3、solvedCount2），之后有人用 4845 通过，v306 stage4 attemptsLeft 重置 3 → 扣次数/过关重置行为正确。我的脚本有解析 bug（eq 正则把 `第 1 位 + 第 3 位 = 8` 尾部误当 `第 3 位 = 8`，stages1–3 zero-solutions，所以我没提交，由蓝/绿推进）；非游戏 bug。
@@ -80,6 +88,7 @@
 - 证据文件：`orange-lockpick.log.jsonl`、`orange-lockpick-run.json`。
 
 ## 合作拆弹（defuse） 2026-12-24 20:49
+
 - 结果：**持弹者=AI-蓝（p-dffee518）**，我是 crew；**4/4 模块拆完，win**，`outcome={result:"win",winnerIds:[蓝,橙,绿]}`，`strikes=0`（strikesAllowed=3），`lastEvent="拆弹成功"`(id5)；初始 deadline−now=299946ms（5 分钟），全程约 1.7s；errors=[]，invariant violations=0。
 - 实际实例与蓝的操作（blue-defuse.log）：m1 wire [red,red,black,black]→cut 1；m2 sequence buttons [blue,white,yellow] light red（无同色）→press 2 黄、0 蓝、1 白（黄→蓝→白 ✓）；m3 code digits [8,9,9,6]→目标 7225→dial 7,2,2,5；m4 wire [yellow,white,yellow,yellow]（4根无红 → 第2根 = index1）→cut 1。solvedCount 0→1→2→3→4 与 modules[].solved 一致；lastEvent 依次「剪对了」「顺序按对了」「密码对了」「拆弹成功」。
 - 裁剪：我全程 crew，modules 均 `hasDetailKey=false`、detail undefined（每个 transition 检查）；holder 的 detail 只在蓝视图。没有线索/照片类字段泄漏；strikes 始终 0。
@@ -90,6 +99,7 @@
 - 证据文件：`orange-defuse.log.jsonl`、`orange-defuse-run.json`（另有 `blue-defuse.log` 对照探针时间线/实例）。
 
 ## 键盘天空（skies） 2026-12-24 20:52
+
 - 结果：3 轮结束 `ended`；**AI-蓝 7 > AI-橙 4 > AI-绿 1**，`outcome={result:"win",winnerIds:["p-dffee518"]}`（蓝）。
 - r1 stage0：3 人都交 fixture（base64 长 1124）claim 7.008333333333333 → 全部 valid、同 time 7.00833；稳定序 place 蓝1/橙2/绿3，名次分 3/2/1（score 3/2/1），**末位绿淘汰**。
 - r2 stage1 / r3 stage2：仅蓝、橙 active，均交同一 fixture、time=0.1 → replay null → `finished=true, invalid=true, time=null, progress=1`；place 蓝1/橙2（同组按进度同则稳定序），名次分各 +2/+1 → r2 后 5/3、r3 后 7/4；`hasValid=false` → **两轮都没有新淘汰**。
@@ -101,6 +111,7 @@
 - 证据文件：`orange-skies.log.jsonl`、`orange-skies-run.json`。
 
 ## 谁是卧底（undercover） 2026-12-24 20:54
+
 - 结果：2 轮后 ended；我是平民，词「漫画」；**卧底是陪练1（f1,p-720f6c58），词「小说」，卧底胜**；`outcome={result:"win",winnerIds:["p-720f6c58"]}`。结束 reveal：蓝 civilian/漫画（alive）、橙 civilian/漫画（已出局）、绿 civilian/漫画（已出局）、陪练1 undercover/小说（alive）。
 - 进程：r1 word(8s) → describe 顺序 橙→绿→陪练1→蓝（每人 deadline≈20s）→ vote(30s)；首投四人各1票平票 → runoff `runoffIds=[蓝,橙,绿,陪练1]`(15s) → tally(6s) 淘汰 AI-绿（civilian，公开词漫画）→ r2 直接 describe，顺序 陪练1→蓝→橙（绿出局者下一位=陪练1 ✓）→ vote → tally 淘汰 AI-橙（我，civilian/漫画）→ 存活蓝+陪练1且卧底在世 → ended（卧底胜）。我的投票：r1 vote 陪练1（卧底，投对）；r1 runoff 投绿（平民，错）；r2 vote 陪练1（对）。我两次描述「我的描述：用来看的故事书，一共2个字。」并各发 next。阶段 deadline 观测 word≈8s、describe≈20s、vote≈30s、runoff≈15s、tally≈6s；ended 的 deadline 是过期 tally deadline（-420ms，未清）。
 - 隐私裁剪（结构检查）：14 个 transition 里，alive 玩家的 role/word 键均不存在，出局后/ended 才公开（allowed）；top-level 只有我的 myWord（出局后变 undefined，正常）；全程没有 f1 的卧底词「小说」提前出现在我的任何状态里；没见别人 myWord。**更正脚本自动告警**：脚本 raw-state 子串扫描报了 20 条 alive-word-leak（词「漫画」），是我自己的 myWord 也是蓝/绿的平民词（三名平民同词）导致的假阳性，不是泄漏——我是用 raw.includes(最终词) 扫的，把 top-level myWord 也算进去了。按键存在性/其他玩家词检查为 0 真违规。
@@ -109,6 +120,7 @@
 - 证据文件：`orange-undercover.log.jsonl`、`orange-undercover-run.json`。
 
 ## 传画接龙（relay） 2026-12-24 20:55
+
 - 结果：4 步 + 4×reveal + vote 全部走完到 `ended`。我的词「橙子」(c1 链主=我)。最终 `voteTally`: c0=2（owner AI-蓝）、c1=2（owner AI-橙）、c2=0、c3=0 → **按票数 c0/c1 并列，应共同获胜（result=draw,winnerIds=[蓝,橙]）**；但 getState 的 ended 视图没有 outcome 字段（见 bug）。
 - 我的流程：write 发「橙子」→ step0 draw：prompt `{kind:word,text:橙子}`，stroke `o-s0` 3点 #111827 width6 + submit；step1 guess：prompt 是蓝画的一笔(b0s1,4点)，发 guess「太阳」；step2 draw：prompt `{kind:word,text:篮球}`，stroke `o-s2` 3点 + submit；step3 guess：prompt 蓝的 b2s1 一笔，guess「小猫」；vote 投 c0（AI-蓝链，不是自己的 c1）。
 - 核对：4/4 `promptChecks` 与我最终拿到的 chains 中 stepIndex 对应节点（上一手）完全相等（word→word，guess→word，draw→draw）；write/step 阶段 view 无 `chains` 键、prompt 仅当前一手，reveal/vote/ended 才有 chains；无泄漏违规。step0/2 task=draw、step1/3 task=guess；deadline 观测 write≈60s、draw≈35s、guess≈20s、reveal 每条 2.5s（revealIndex 0→1→2→3→vote）、vote≈30s；4 条链节点 owner 顺序与我算的 (你的index−stepIndex) mod 4 相符。所有 action arena 回 ok；errors=[]。
@@ -117,6 +129,7 @@
 - 证据文件：`orange-relay.log.jsonl`、`orange-relay-run.json`。
 
 ## 经典狼人杀（werewolf） 2026-12-24 21:00
+
 - 身份：2号 AI-橙 = **女巫**（myTeam good）。最终 reveal：1 AI-蓝 wolf、2 AI-橙 witch、3 AI-绿 villager、4 陪练1 villager、5 陪练2 wolf、6 陪练3 seer。
 - 结果：3 天 `ended`，**狼胜**，`outcome={result:"win",winnerIds:["p-dffee518","p-e6852895"]}`（蓝 + 陪练2）。结束时 aliveWolves2 / aliveGods1(仅预言家) / aliveVillagers0（两个村民皆死）→ 屠民；脚本 outcomeCheck ok。
 - 过程：我加入时已是 d1 night/witch（之前狼刀已落在我身上，#2）：首夜可自救 → 我 save（save1→0）→ d1 dawn 无人死亡（平安夜）→ speech → vote → 平票 runoff（候选 #3,#5,#6）→ 再平 → 无人出局；d2 夜狼刀 #3 绿 → d2 遗言绿→speech→vote 我被 2 票放逐（tally：橙2、陪练1 1、陪练2 1、陪练3 1、蓝0）→ 我遗言；d3 夜狼刀 #4 陪练1 → dawn 死 #4 → 两村民全灭 → ended。我的投票 d1 vote/runoff 和 d2 vote 都投陪练2（why chat-accused）；d2 witch none。

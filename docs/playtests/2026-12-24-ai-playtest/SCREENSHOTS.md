@@ -11,6 +11,7 @@
 ![13 个游戏总览](gallery-heroes.png)
 
 ## 01 · 谁最可能 most-likely
+
 第二轮：AI-绿 5 > AI-蓝 4 > AI-橙 1。
 
 ![题目](screenshots/01-most-likely-question.png)
@@ -18,6 +19,7 @@
 ![结算](screenshots/01-most-likely-ended.png)
 
 ## 02 · 两真一假 two-truths
+
 第二轮 2/2/2 假平局；揭晓画面能看到「猜对 0 人 / 票数全是 0」的 BUG-1 现场。
 
 ![写作阶段](screenshots/02-two-truths-write.png)
@@ -25,6 +27,7 @@
 ![结算](screenshots/02-two-truths-ended.png)
 
 ## 03 · 同一秒 sync-tap
+
 第二轮 12/12 全过、全队胜、剩 3 条命、最终 delta 1ms。
 
 ![倒计时](screenshots/03-sync-tap-countdown.png)
@@ -33,6 +36,7 @@
 ![结算](screenshots/03-sync-tap-ended.png)
 
 ## 04 · 一起 UNO uno
+
 第二轮蓝胜。
 
 ![开局](screenshots/04-uno-start.png)
@@ -40,6 +44,7 @@
 ![结算](screenshots/04-uno-ended.png)
 
 ## 05 · 一愚惊人 yiyu
+
 规则调快：目标分 3、20 秒；第二轮橙队 3:2 青队。
 
 ![描述回合](screenshots/05-yiyu-turn.png)
@@ -47,6 +52,7 @@
 ![结算](screenshots/05-yiyu-ended.png)
 
 ## 06 · 你画我猜 draw
+
 规则调快：每人 1 轮、30 秒。第二轮蓝 11 > 绿 5 > 橙 4。
 
 ![开局](screenshots/06-draw-start.png)
@@ -55,6 +61,7 @@
 ![结算](screenshots/06-draw-ended.png)
 
 ## 07 · 拍颜色 color
+
 第二轮橙 270.4 > 绿 269.7 > 蓝 257.1。
 
 ![拍照阶段](screenshots/07-color-shoot.png)
@@ -62,6 +69,7 @@
 ![结算](screenshots/07-color-ended.png)
 
 ## 08 · 协作开锁 lockpick
+
 第二轮 5/5 关全解、全队胜。
 
 ![开局](screenshots/08-lockpick-start.png)
@@ -69,12 +77,14 @@
 ![结算](screenshots/08-lockpick-ended.png)
 
 ## 09 · 合作拆弹 defuse
+
 第二轮 4/4 模块、0 失误、全队胜；开始画面能看到（缺了 4 条规则的）大屏手册。
 
 ![大屏手册](screenshots/09-defuse-start.png)
 ![结算](screenshots/09-defuse-ended.png)
 
 ## 10 · 键盘天空 skies
+
 第二轮蓝 7 > 橙 4 > 绿 1。第 1 轮用有效 fixture；第 2/3 轮同一日志故意判 invalid。
 
 ![倒计时](screenshots/10-skies-countdown.png)
@@ -82,6 +92,7 @@
 ![结算](screenshots/10-skies-ended.png)
 
 ## 11 · 谁是卧底 undercover
+
 第二轮 4 人（3 AI + 陪练1）；AI-绿是卧底并获胜。
 
 ![发词阶段](screenshots/11-undercover-word.png)
@@ -90,6 +101,7 @@
 ![结算](screenshots/11-undercover-ended.png)
 
 ## 12 · 传画接龙 relay
+
 第二轮 4 人（3 AI + 陪练1）；4 条链走完后投票 c0=3、c1=1；`outcome` 仍然缺失（BUG-6）。
 
 ![写词](screenshots/12-relay-write.png)
@@ -98,6 +110,7 @@
 ![结算](screenshots/12-relay-ended.png)
 
 ## 13 · 经典狼人杀 werewolf
+
 第二轮 6 人（3 AI + 3 陪练）：蓝=预言家、橙=女巫、绿=村民、陪练1/2=狼、陪练3=村民；第 3 天狼队胜。
 
 ![第 1 夜](screenshots/13-werewolf-night.png)

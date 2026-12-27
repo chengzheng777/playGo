@@ -64,7 +64,9 @@ async function waitFor(fn, label, timeoutMs = 12000, interval = 50) {
     }
     await sleep(interval);
   }
-  throw new Error(`timeout waiting for ${label}${lastErr ? `: ${lastErr.message ?? lastErr}` : ""}`);
+  throw new Error(
+    `timeout waiting for ${label}${lastErr ? `: ${lastErr.message ?? lastErr}` : ""}`,
+  );
 }
 
 const out = {};
@@ -74,7 +76,6 @@ async function main() {
   host.send("room.create", { name: "复现-房主", role: "screen", gameId: "most-likely" });
   await waitFor(() => host.state, "host state");
   const code = host.state.room.code;
-  const hostId = host.state.you.id;
   // 稍等房间广播完成
   await waitFor(() => host.state.you.role === "screen", "host screen");
   out.code = code;
@@ -102,7 +103,10 @@ async function main() {
     () => host.state.party.players.find((p) => p.name === "复现-丙")?.connected === false,
     "carol connected=false after close",
   );
-  console.log("carol offline: room.connected=", host.state.room.players.find((p) => p.name === "复现-丙")?.connected);
+  console.log(
+    "carol offline: room.connected=",
+    host.state.room.players.find((p) => p.name === "复现-丙")?.connected,
+  );
 
   // 丙带 token 重连
   const carol2 = new C("复现-丙(重连)");
