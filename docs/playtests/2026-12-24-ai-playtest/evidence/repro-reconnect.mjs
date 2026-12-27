@@ -162,7 +162,7 @@ async function main() {
 
   // 清理：关闭连接，等房间被服务端清理
   for (const p of [host, carol2, b]) p.close();
-  console.log("RESULT_JSON " + JSON.stringify(out));
+  console.log(`RESULT_JSON ${JSON.stringify(out)}`);
 }
 
 main()
