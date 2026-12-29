@@ -4,6 +4,7 @@ import { LockpickGame } from "./lockpick";
 import { MostLikelyGame } from "./most-likely";
 import type { PartyGame, PartyParticipant } from "./party";
 import { RelayGame } from "./relay";
+import { SkiesGame } from "./skies";
 import { SyncTapGame } from "./sync-tap";
 import { TwoTruthsGame } from "./two-truths";
 import { UndercoverGame } from "./undercover";
@@ -24,6 +25,7 @@ const FACTORIES: Partial<Record<PartyGameId, PartyGameFactory>> = {
   defuse: (players, now) => new DefuseGame(players, now),
   lockpick: (players, now) => new LockpickGame(players, now),
   werewolf: (players, now) => new WerewolfGame(players, now),
+  skies: (players, now) => new SkiesGame(players, now),
 };
 
 export function isPartyGameId(gameId: string): gameId is PartyGameId {

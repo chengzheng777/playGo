@@ -30,30 +30,36 @@
 
 ## 2. 消息一览
 
-| type             | 方向      | data                                                                          | 说明                                           |
-| ---------------- | --------- | ----------------------------------------------------------------------------- | ---------------------------------------------- |
-| `welcome`        | S→C       | `{clientId, protocol, serverTime}`                                            | 连接建立后立即下发                             |
-| `room.create`    | C→S       | `{name, role, gameId?, avatar?}`                                              | 创建房间，可带上大厅里选好的游戏与本机头像     |
-| `room.created`   | S→C       | `{room, token}`                                                               | 仅创建者收到；`token` 用于重连                 |
-| `room.join`      | C→S       | `{code, name, role, token?, avatar?, seat?, ready?}`                          | 加入；带 `token` 即重连；入座页可带期望座位    |
-| `room.state`     | S→C       | `{room, you, version, token, gameId, settings, game, uno, color, serverTime}` | 全量状态，任何变更后广播                       |
-| `room.left`      | S→C       | `{playerId, reason}`                                                          | 玩家离开                                       |
-| `player.ready`   | C→S       | `{ready}`                                                                     | 准备/取消                                      |
-| `player.move`    | C→S       | `{x, z, facing?}`                                                             | 大厅像素房位置；仅 lobby，约 20 次/秒节流      |
-| `player.moved`   | S→C       | `{playerId, x, z, facing}`                                                    | 位置广播；不改 version，不触发全量状态         |
-| `player.update`  | C→S       | `{name?, avatar?}`                                                            | 修改用户资料，随后广播                         |
-| `player.kick`    | C→S       | `{playerId}`                                                                  | 仅房主、仅大厅；移出玩家/大屏并使其 token 失效 |
-| `room.hostplays` | C→S       | `{enabled}`                                                                   | 仅房主、仅大厅；切换房主是否参赛               |
-| `chat.send`      | C→S       | `{text}`                                                                      | 文本 ≤ 200 字；大厅与对局中都可发              |
-| `chat.message`   | S→C       | `{from, name, text, ts}`                                                      |                                                |
-| `game.select`    | C→S       | `{gameId}`                                                                    | 仅房主，仅大厅阶段                             |
-| `game.settings`  | C→S       | `{settings}`                                                                  | 仅房主、仅大厅；目标分 3–20，回合 15–180 秒    |
-| `game.start`     | C→S       | `{}`                                                                          | 仅房主；至少 2 名已准备的参赛者                |
-| `game.action`    | C→S       | `{action}`                                                                    | 见第 7 节                                      |
-| `game.back`      | C→S       | `{}`                                                                          | 仅房主；结束本局回大厅                         |
-| `ping` / `pong`  | C→S / S→C | `{t}` / `{t, serverTime}`                                                     | 心跳，5 秒一次                                 |
-| `ack`            | S→C       | `{id}`                                                                        | 确认收到某条客户端消息                         |
-| `error`          | S→C       | `{code, message, fatal}`                                                      | `fatal=true` 表示随后断开                      |
+| type             | 方向      | data                                                                          | 说明                                            |
+| ---------------- | --------- | ----------------------------------------------------------------------------- | ----------------------------------------------- |
+| `welcome`        | S→C       | `{clientId, protocol, serverTime}`                                            | 连接建立后立即下发                              |
+| `room.create`    | C→S       | `{name, role, gameId?, avatar?}`                                              | 创建房间，可带上大厅里选好的游戏与本机头像      |
+| `room.created`   | S→C       | `{room, token}`                                                               | 仅创建者收到；`token` 用于重连                  |
+| `room.join`      | C→S       | `{code, name, role, token?, avatar?, seat?, ready?}`                          | 加入；带 `token` 即重连；入座页可带期望座位     |
+| `room.state`     | S→C       | `{room, you, version, token, gameId, settings, game, uno, color, serverTime}` | 全量状态，任何变更后广播                        |
+| `room.left`      | S→C       | `{playerId, reason}`                                                          | 玩家离开                                        |
+| `player.ready`   | C→S       | `{ready}`                                                                     | 准备/取消                                       |
+| `player.move`    | C→S       | `{x, z, facing?}`                                                             | 大厅像素房位置；仅 lobby，约 20 次/秒节流       |
+| `player.moved`   | S→C       | `{playerId, x, z, facing}`                                                    | 位置广播；不改 version，不触发全量状态          |
+| `player.update`  | C→S       | `{name?, avatar?}`                                                            | 修改用户资料，随后广播                          |
+| `player.kick`    | C→S       | `{playerId}`                                                                  | 仅房主、仅大厅；移出玩家/大屏并使其 token 失效  |
+| `room.hostplays` | C→S       | `{enabled}`                                                                   | 仅房主、仅大厅；切换房主是否参赛                |
+| `chat.send`      | C→S       | `{text}`                                                                      | 文本 ≤ 200 字；大厅与对局中都可发               |
+| `chat.message`   | S→C       | `{from, name, text, ts}`                                                      |                                                 |
+| `game.select`    | C→S       | `{gameId}`                                                                    | 仅房主，仅大厅阶段                              |
+| `game.settings`  | C→S       | `{settings}`                                                                  | 仅房主、仅大厅；目标分 3–20，回合 15–180 秒     |
+| `game.start`     | C→S       | `{}`                                                                          | 仅房主；至少 2 名已准备的参赛者                 |
+| `game.action`    | C→S       | `{action}`                                                                    | 见第 7 节                                       |
+| `game.back`      | C→S       | `{}`                                                                          | 仅房主；结束本局回大厅                          |
+| `skies.progress` | C→S       | `{round, seq, s, x, y, finished}`                                             | 键盘天空：约 10Hz 进度，仅比赛阶段，只做展示    |
+| `skies.frame`    | S→C       | `{round, players:[{id,s,x,y,finished}]}`                                      | 键盘天空：10Hz 位置帧，不走全量 `room.state`    |
+| `camera.join`    | C→S       | `{code}`                                                                      | 手机摄像头页加入信令；不加入房间、不占座位      |
+| `camera.watch`   | C→S       | `{active}`                                                                    | 仅大屏/观战者：开始或停止观看本房间的手机摄像头 |
+| `camera.signal`  | C→S / S→C | `{description:{type:"offer"\|"answer", sdp}}`                                 | WebRTC SDP；仅转发给同房间配对的一端            |
+| `camera.peer`    | S→C       | `{connected}`                                                                 | 对端（摄像头或观看大屏）是否在线                |
+| `ping` / `pong`  | C→S / S→C | `{t}` / `{t, serverTime}`                                                     | 心跳，5 秒一次                                  |
+| `ack`            | S→C       | `{id}`                                                                        | 确认收到某条客户端消息                          |
+| `error`          | S→C       | `{code, message, fatal}`                                                      | `fatal=true` 表示随后断开                       |
 
 ---
 
@@ -620,3 +626,102 @@ party: MostLikelyView |
 - 死亡：天亮只公布编号与昵称，不公布死因；被毒死者没有遗言；同守同救仍然死亡。
 - 胜负：`outcome.winnerIds` 是获胜阵营的全部玩家（含已出局）；好人放逐所有狼，或狼人杀光所有神 / 所有民（屠边）。
 - 结算时 `reveal` 公开所有人的身份。
+
+---
+
+## 16. 键盘天空竞速（skies）
+
+> 规格：`specs/026-keyboard-skies.md`。2–8 人同关竞速，每轮末位淘汰，最多 3 轮。
+
+### 16.1 为什么不是「服务端逐帧吃输入」
+
+满速 9.8 单位/秒时，40ms 视觉延迟就会让关卡从 11/15 掉到 8/15，120ms 掉到 4/15，几乎全是掉下键面。
+位置误差 ≈ 速度 × 延迟，所以：
+
+- 手机本地跑**同一份确定性物理**（`shared/skies/`），操作零延迟；
+- 冲线时把**整段输入日志**交给服务端，服务端用同一份代码重放，算出真实用时；
+- 实时进度只用于展示，不参与判定（作弊只会让自己更难看）。
+
+### 16.2 阶段与时间
+
+| 阶段        | 含义             | 进入条件             |
+| ----------- | ---------------- | -------------------- |
+| `countdown` | 准备，3 秒       | 开局或上一轮结算后   |
+| `race`      | 比赛，最长 45 秒 | 倒计时结束           |
+| `result`    | 结算，5 秒       | 全员冲线或超时       |
+| `ended`     | 结束             | 只剩 1 人或打满 3 轮 |
+
+- 第 `r` 轮用第 `(r-1) % 15` 关；每轮所有参赛者同一关。
+- 排名：正常完成按用时升序 → 重放校验失败 → 未完成按进度降序。
+- 名次分 = `本轮参赛人数 - 名次 + 1`；每轮末位淘汰（全员无效时不淘汰）。
+
+### 16.3 输入日志
+
+`log` 是 base64，每 1/120 秒一个字节：
+
+| 位  | 含义               |
+| --- | ------------------ |
+| 0   | 前进               |
+| 1   | 后退               |
+| 2   | 左                 |
+| 3   | 右                 |
+| 4   | 这一 tick 按下跳跃 |
+| 5   | 减速（Shift）      |
+
+- 最多 7200 字节（60 秒）；少于 8 字节或解码失败直接判无效。
+- 掉下键面后的「回到起点」由物理内部自动完成，日志里不需要重置标记。
+
+### 16.4 视图 `SkiesView`
+
+```ts
+interface SkiesView {
+  gameId: "skies";
+  phase: "countdown" | "race" | "result" | "ended";
+  round: number; // 1 起
+  totalRounds: number; // 3
+  stage: number; // 0..14
+  stageName: string;
+  stageLength: number;
+  startedAt: number | null; // 本轮开始的服务端时间
+  deadline: number | null; // 当前阶段结束时间
+  players: SkiesPlayerView[]; // 含已淘汰
+  you: { id; progress; time; place; eliminated; score };
+  outcome?: GameOutcome;
+}
+```
+
+`SkiesPlayerView.progress` 是 0..1 的展示进度；`time` / `place` 只在结算后出现；
+`invalid=true` 表示重放校验没通过，名次排在正常玩家之后。
+
+### 16.5 错误与限流
+
+- `skies.progress` 走全局 40 次/秒限流；10Hz 上报远低于上限，超频会被 `RATE_LIMITED` 拒绝。
+- 非比赛阶段、轮次不匹配的进度直接丢弃，不回错误。
+- `skies.finish` 走 `game.action`，重复提交只接受第一次。
+
+---
+
+## 17. 手机当摄像头（camera.*）
+
+手机摄像头页不是房间成员：不占座、不计入人数、不进入 `room.state` 或 `/api/rooms/:code`。
+大屏端通过现有的已入房 WS 发 `camera.watch`；手机端用一条独立 WS 发 `camera.join`。
+
+```jsonc
+// 手机端 → 服务端；房间必须存在
+{ "v": 1, "type": "camera.join", "data": { "code": "7K2M" } }
+// 大屏端 → 服务端；只有 screen / spectator 角色可观看
+{ "v": 1, "type": "camera.watch", "data": { "active": true } }
+// 任意一端 → 服务端 → 另一端：SDP offer 或 answer
+{ "v": 1, "type": "camera.signal", "data": { "description": { "type": "offer", "sdp": "v=0..." } } }
+
+// 服务端 → 任一端：对端是否存在
+{ "v": 1, "type": "camera.peer", "data": { "connected": true } }
+{ "v": 1, "type": "camera.signal", "data": { "description": { "type": "answer", "sdp": "v=0..." } } }
+```
+
+- 同一房间最多一个摄像头连接和一个观看连接；第二个会被 `BAD_PHASE` 拒绝并给出中文提示。
+- `camera.watch` 只接受 `screen` / `spectator` 角色（大屏）；普通 `player` 的连接会被拒绝。
+- `camera.signal` 只允许 `type` 为 `offer` / `answer`，`sdp` 长度 1–60,000；无对端时丢弃，不缓存旧 SDP。
+- 摄像头连接断开、手机停止、大屏关闭弹窗、离开房间或掉线时，清理对应关系，并向另一端发送
+  `camera.peer {connected:false}`。页面重连不会携带旧 SDP。
+- 服务端只负责配对和转发信令，不接收、解码或存储视频帧；视频由 WebRTC P2P 传输。

@@ -153,7 +153,7 @@ export function HomeView() {
                 <span className="game-emoji">{meta.emoji}</span>
                 <span className="game-name">{meta.name}</span>
                 <span className="game-tagline">{meta.tagline}</span>
-                <span className="game-meta">{meta.available ? meta.players : "即将上线"}</span>
+                <span className="game-meta">{meta.available ? meta.players : "开发中"}</span>
                 {isSelected && <span className="game-check">✓</span>}
               </button>
             );

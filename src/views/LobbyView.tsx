@@ -102,7 +102,8 @@ export function LobbyView() {
   const needReady = onlineParticipants.length - readyCount;
   const unreadyPlayers = participants.filter((player) => !player.ready);
   const selected = state.gameId;
-  const canStart = Boolean(selected) && onlineParticipants.length >= 2 && needReady === 0;
+  const minPlayers = selected ? (getGameMeta(selected)?.minPlayers ?? 2) : 2;
+  const canStart = Boolean(selected) && onlineParticipants.length >= minPlayers && needReady === 0;
   const customWords = drawSettings.customWords ?? [];
   const roomTitle: Record<RoomFocus, string> = {
     game: "游戏",
@@ -113,10 +114,10 @@ export function LobbyView() {
 
   const startLabel = !selected
     ? "先选一个游戏"
-    : onlineParticipants.length < 2
+    : onlineParticipants.length < minPlayers
       ? room.hostPlays
-        ? "至少需要 2 名参赛者（含房主）"
-        : "至少需要 2 名玩家"
+        ? `至少需要 ${minPlayers} 名参赛者（含房主）`
+        : `至少需要 ${minPlayers} 名玩家`
       : needReady > 0
         ? `还有 ${needReady} 人未加入`
         : "开始游戏";
@@ -593,10 +594,10 @@ export function LobbyView() {
               </button>
             )}
             <span className="ready-summary">
-              {onlineParticipants.length < 2
+              {onlineParticipants.length < minPlayers
                 ? room.hostPlays
-                  ? "房主已参赛，还需要至少 1 名玩家"
-                  : "房主不参赛，至少 2 名手机玩家才能开始"
+                  ? `房主已参赛，还需要至少 ${Math.max(0, minPlayers - 1)} 名玩家`
+                  : `至少 ${minPlayers} 名手机玩家才能开始`
                 : selected === "draw"
                   ? `已加入 ${readyCount}/${onlineParticipants.length} · 每人 ${drawSettings.roundsPerPlayer} 轮`
                   : `已加入 ${readyCount}/${onlineParticipants.length} · 目标 ${settings.targetScore} 分`}

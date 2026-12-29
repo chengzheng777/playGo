@@ -379,6 +379,8 @@ async function runMobileFlow(port, pages) {
   );
   await sleep(500);
 
+  // 入座页的房态轮询在页面隐藏时会暂停；先切到前台，避免后台标签页一直用旧房态
+  await sceneViewer.call("Page.bringToFront");
   await sceneViewer.call("Page.navigate", { url: `${BASE}/j/${code}?renderer=lite` });
   check(
     "入座场景显示已坐玩家",
@@ -450,11 +452,38 @@ async function runMobileFlow(port, pages) {
     { width: 320, height: 568, deviceScaleFactor: 2, mobile: true },
   );
 
+  // 房主页此时在后台；切回前台并等状态落定，避免后台标签页的渲染/唤醒延迟
+  await host.call("Page.bringToFront");
   await waitFor(host, "document.querySelectorAll('.player').length >= 5");
-  check(
-    "移动端玩家列表有移出按钮",
-    (await evaluate(host, "document.querySelectorAll('.kick-btn').length")) >= 4,
+  const hasKickButtons = Boolean(
+    await waitFor(host, "document.querySelectorAll('.kick-btn').length >= 4", 5000),
   );
+  const kickState = hasKickButtons
+    ? ""
+    : String(
+        await evaluate(
+          host,
+          `import('/src/store.ts').then((m) => {
+            const s = m.store.getSnapshot();
+            return JSON.stringify({
+              view: s.view,
+              conn: s.conn,
+              hostId: s.room?.hostId,
+              youId: s.you?.id,
+              youName: s.you?.name,
+              hostPlays: s.room?.hostPlays,
+              phase: s.room?.phase,
+              error: s.error,
+              players: s.room?.players.map((p) => [p.name, p.role, p.ready, p.connected]),
+              playersInDom: document.querySelectorAll('.player').length,
+              kickButtonsInDom: document.querySelectorAll('.kick-btn').length,
+              homeInDom: Boolean(document.querySelector('.home')),
+              lobbyInDom: Boolean(document.querySelector('.lobby')),
+            });
+          }).catch((error) => 'STATE_ERROR ' + error)`,
+        ),
+      );
+  check("移动端玩家列表有移出按钮", hasKickButtons, kickState);
   check(
     "移动端出现未准备批量移出",
     Boolean(
@@ -504,6 +533,7 @@ async function runMobileFlow(port, pages) {
     "移动端一键移出未准备玩家",
     Boolean(await waitFor(host, "document.querySelectorAll('.player').length === 4")),
   );
+  await kickMe.call("Page.bringToFront");
   check(
     "移动端被移出玩家回首页",
     Boolean(await waitFor(kickMe, "!!document.querySelector('.home')")),
@@ -527,6 +557,7 @@ async function runMobileFlow(port, pages) {
     check(`移动端 ${label} 大厅无横向溢出`, await noHorizontalOverflow(page));
   }
 
+  await host.call("Page.bringToFront");
   await clickByText(host, "开始游戏");
   check(
     "移动端开始你画我猜",
@@ -534,7 +565,13 @@ async function runMobileFlow(port, pages) {
   );
 
   const players = [a, b, c];
-  for (const page of players) await waitFor(page, "!!document.querySelector('.draw-game')");
+  for (const page of players) {
+    await page.call("Page.bringToFront");
+    await waitFor(
+      page,
+      "!!document.querySelector('.draw-pad') || !!document.querySelector('.draw-guess')",
+    );
+  }
   await sleep(300);
 
   const drawerFlags = await Promise.all(

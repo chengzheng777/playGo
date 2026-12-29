@@ -63,8 +63,12 @@ export function probeCapabilities(): Capability[] {
   list.push({
     id: "camera-stream",
     label: "实时相机",
-    state: media && secure ? "ok" : "warn",
-    detail: media && secure ? "可以预览 / 录像" : "需要 HTTPS；拍照不受影响",
+    state: !media ? "no" : secure ? "ok" : "warn",
+    detail: !media
+      ? "浏览器不提供实时相机"
+      : secure
+        ? "可以预览 / 录像"
+        : "需要 HTTPS；拍照不受影响",
   });
 
   const capture = "capture" in document.createElement("input");
@@ -103,8 +107,8 @@ export function probeCapabilities(): Capability[] {
   list.push({
     id: "wake-lock",
     label: "防息屏",
-    state: wakeLock && secure ? "ok" : "warn",
-    detail: wakeLock && secure ? "可以保持屏幕常亮" : "需要 HTTPS",
+    state: !wakeLock ? "no" : secure ? "ok" : "warn",
+    detail: !wakeLock ? "浏览器不支持" : secure ? "可以保持屏幕常亮" : "需要 HTTPS",
   });
 
   let webgl = false;

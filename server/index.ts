@@ -296,6 +296,29 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
       return;
     }
 
+    // 开发模式下 Vite 的静态中间件在这台机器上极慢（4.6MB 要 80 秒），
+    // 键盘天空的场景包走这里直接用流输出，避免手机端等两分钟。
+    if (url.pathname.startsWith("/skies/")) {
+      const rel = path.normalize(decodeURIComponent(url.pathname)).replace(/^[/\\]+/, "");
+      const file = path.join(root, "public", rel);
+      if (
+        file.startsWith(path.join(root, "public")) &&
+        fs.existsSync(file) &&
+        fs.statSync(file).isFile()
+      ) {
+        const ext = path.extname(file).toLowerCase();
+        const buffer = fs.readFileSync(file);
+        res.writeHead(200, {
+          "content-type": MIME[ext] ?? "application/octet-stream",
+          "content-length": buffer.length,
+          "cache-control": "no-cache",
+          "x-skies-static": "1",
+        });
+        res.end(buffer);
+        return;
+      }
+    }
+
     vite?.middlewares(req, res, () => {
       if (!res.headersSent) res.writeHead(404).end("not found");
     });
@@ -361,9 +384,12 @@ const sweeper = setInterval(() => {
   sweepPreviewHits();
 }, 30_000);
 const gameTicker = setInterval(() => hub.tickGames(), 500);
+/** 键盘天空的实时位置帧：10Hz，仅对正在比赛的房间生效 */
+const frameTicker = setInterval(() => hub.tickFrames(), 100);
 heartbeat.unref();
 sweeper.unref();
 gameTicker.unref();
+frameTicker.unref();
 
 server.listen(port, bindHost, () => {
   const urls = visibleLanUrls();

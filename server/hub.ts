@@ -4,6 +4,7 @@ import { z } from "zod";
 import { checkPlayerCount, isPlayableGame } from "../shared/games";
 import {
   type Avatar,
+  type CameraDescription,
   type ChatMessage,
   type ClientMessage,
   type ColorAction,
@@ -28,6 +29,7 @@ import {
 import { ColorGame } from "./games/color";
 import { DrawGame } from "./games/draw";
 import { createPartyGame, isPartyGameId } from "./games/index";
+import { isSkiesGame, type SkiesProgressSample } from "./games/skies";
 import { UnoGame } from "./games/uno";
 import { YiyuGame } from "./games/yiyu";
 import type { RoomManager, RoomRecord } from "./rooms";
@@ -45,6 +47,10 @@ interface Conn {
   lastChatAt: number;
   /** 大厅移动节流：最多 20 次/秒 */
   lastMoveAt: number;
+  /** 摄像头页使用的独立 WS：关联房间但不加入房间。 */
+  cameraRoom?: string;
+  /** 大屏端正在观看摄像头时记录房间码。 */
+  cameraWatch?: string;
 }
 
 const RATE_LIMIT_PER_SEC = 40;
@@ -182,7 +188,34 @@ const gameActionSchema = z.object({
     }),
     z.object({ type: z.literal("seer"), targetId: z.string().trim().min(1).max(64) }),
     z.object({ type: z.literal("hunter"), targetId: z.string().trim().min(1).max(64).nullable() }),
+    z.object({
+      type: z.literal("skies.finish"),
+      round: z.number().int().min(1).max(9),
+      time: z.number().min(0).max(600),
+      log: z.string().min(8).max(20_000),
+    }),
   ]),
+});
+
+/** 键盘天空：10Hz 进度上报，只用于展示 */
+const skiesProgressSchema = z.object({
+  round: z.number().int().min(1).max(9),
+  seq: z.number().int().min(0).max(1_000_000),
+  s: z.number().min(-16).max(256),
+  x: z.number().min(-24).max(24),
+  y: z.number().min(-8).max(24),
+  finished: z.boolean(),
+});
+
+const cameraJoinSchema = z.object({
+  code: z.string().trim().toUpperCase().refine(isRoomCode, "invalid room code"),
+});
+const cameraWatchSchema = z.object({ active: z.boolean() });
+const cameraSignalSchema = z.object({
+  description: z.object({
+    type: z.enum(["offer", "answer"]),
+    sdp: z.string().min(1).max(60_000),
+  }),
 });
 
 type Parsed = { kind: "ok"; msg: ClientMessage } | { kind: "invalid" } | { kind: "unknown" };
@@ -265,6 +298,27 @@ function parseClientMessage(raw: string): Parsed {
     }
     case "game.back":
       return { kind: "ok", msg: { ...base, type: "game.back", data: {} } };
+    case "skies.progress": {
+      const parsed = skiesProgressSchema.safeParse(msg.data);
+      if (!parsed.success) return { kind: "invalid" };
+      return { kind: "ok", msg: { ...base, type: "skies.progress", data: parsed.data } };
+    }
+    case "camera.join": {
+      const parsed = cameraJoinSchema.safeParse(msg.data);
+      if (!parsed.success) return { kind: "invalid" };
+      return { kind: "ok", msg: { ...base, type: "camera.join", data: parsed.data } };
+    }
+    case "camera.watch": {
+      const parsed = cameraWatchSchema.safeParse(msg.data);
+      if (!parsed.success) return { kind: "invalid" };
+      return { kind: "ok", msg: { ...base, type: "camera.watch", data: parsed.data } };
+    }
+    case "camera.signal": {
+      const parsed = cameraSignalSchema.safeParse(msg.data);
+      if (!parsed.success) return { kind: "invalid" };
+      const description = parsed.data.description as CameraDescription;
+      return { kind: "ok", msg: { ...base, type: "camera.signal", data: { description } } };
+    }
     case "ping": {
       const parsed = pingSchema.safeParse(msg.data);
       if (!parsed.success) return { kind: "invalid" };
@@ -279,6 +333,10 @@ export class Hub {
   private readonly conns = new Map<string, Conn>();
   private readonly removalTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly joinFailures = new Map<string, { count: number; resetAt: number }>();
+  /** 房间码 → 手机摄像头连接（独立于房间玩家） */
+  private readonly cameraSources = new Map<string, Conn>();
+  /** 房间码 → 正在观看摄像头的屏幕连接 */
+  private readonly cameraViewers = new Map<string, Conn>();
 
   constructor(
     private readonly rooms: RoomManager,
@@ -360,6 +418,23 @@ export class Hub {
     }
   }
 
+  /**
+   * 键盘天空：10Hz 位置帧。
+   * 逐帧状态不走全量 room.state（那会是每秒几百次 viewFor + 整包广播），
+   * 只把 id/位置/是否冲线这类公开数据推给房间。
+   */
+  tickFrames(): void {
+    for (const record of this.rooms.all()) {
+      const party = record.party;
+      if (!isSkiesGame(party) || party.phase !== "race") continue;
+      this.broadcastRaw(record.room.code, {
+        v: 1,
+        type: "skies.frame",
+        data: party.frame(),
+      });
+    }
+  }
+
   private onMessage(conn: Conn, raw: string): void {
     if (raw.length > MAX_FRAME_CHARS) {
       this.fail(conn, "PROTOCOL_ERROR", "消息过大");
@@ -430,6 +505,14 @@ export class Hub {
         return void this.gameAction(conn, parsed.msg.data.action);
       case "game.back":
         return void this.backToLobby(conn);
+      case "skies.progress":
+        return void this.skiesProgress(conn, parsed.msg.data);
+      case "camera.join":
+        return void this.joinCamera(conn, parsed.msg.data.code);
+      case "camera.watch":
+        return void this.watchCamera(conn, parsed.msg.data.active);
+      case "camera.signal":
+        return void this.relayCameraSignal(conn, parsed.msg.data.description);
       case "ping":
         return void this.send(conn, {
           v: 1,
@@ -525,6 +608,7 @@ export class Hub {
   private leaveRoom(conn: Conn): void {
     const { roomCode, playerId } = conn;
     if (!roomCode || !playerId) return;
+    this.detachCameraViewer(conn);
     conn.roomCode = undefined;
     conn.playerId = undefined;
     this.clearRemovalTimer(roomCode, playerId);
@@ -863,6 +947,127 @@ export class Hub {
     }
   }
 
+  private skiesProgress(conn: Conn, sample: SkiesProgressSample): void {
+    const record = this.roomOf(conn);
+    if (record?.room.phase !== "playing" || !conn.playerId) return;
+    const party = record.party;
+    if (!isSkiesGame(party)) return;
+    party.progress(conn.playerId, sample);
+  }
+
+  /** 手机摄像头页用独立连接加入信令配对；不进入 room.players / room.state。 */
+  private joinCamera(conn: Conn, code: string): void {
+    if (!this.rooms.get(code)) {
+      this.replyError(conn, "ROOM_NOT_FOUND", "房间已失效，请重新创建");
+      return;
+    }
+    if (conn.roomCode) {
+      this.replyError(conn, "BAD_PHASE", "请在大屏上打开二维码，再用手机单独打开摄像头页面");
+      return;
+    }
+    if (conn.cameraRoom) {
+      if (conn.cameraRoom === code) {
+        this.sendCameraPeerState(code);
+        return;
+      }
+      this.replyError(conn, "BAD_PHASE", "这个页面已经在当摄像头了");
+      return;
+    }
+    const current = this.cameraSources.get(code);
+    if (current && current !== conn) {
+      this.replyError(conn, "BAD_PHASE", "已有另一台手机在当摄像头，请先在那边停止");
+      return;
+    }
+    this.cameraSources.set(code, conn);
+    conn.cameraRoom = code;
+    this.sendCameraPeerState(code);
+  }
+
+  /** 只有 screen / spectator 角色的大屏端能观看摄像头。 */
+  private watchCamera(conn: Conn, active: boolean): void {
+    const code = conn.roomCode;
+    const record = code ? this.rooms.get(code) : undefined;
+    const player = record?.room.players.find((item) => item.id === conn.playerId);
+    if (!code || !record || !player) {
+      if (active) this.replyError(conn, "BAD_PHASE", "只有大屏可以查看手机摄像头");
+      return;
+    }
+    if (active) {
+      if (player.role === "player") {
+        this.replyError(conn, "BAD_PHASE", "只有大屏可以查看手机摄像头");
+        return;
+      }
+      const current = this.cameraViewers.get(code);
+      if (current && current !== conn) {
+        this.replyError(conn, "BAD_PHASE", "另一块大屏正在查看手机摄像头");
+        return;
+      }
+      if (current === conn) return;
+      this.cameraViewers.set(code, conn);
+      conn.cameraWatch = code;
+      this.sendCameraPeerState(code);
+      return;
+    }
+    if (conn.cameraWatch !== code) return;
+    conn.cameraWatch = undefined;
+    if (this.cameraViewers.get(code) === conn) {
+      this.cameraViewers.delete(code);
+      this.sendCameraPeerState(code);
+    }
+  }
+
+  /** WebRTC SDP 只做配对转发；不解析内容、不缓存旧信令。 */
+  private relayCameraSignal(conn: Conn, description: CameraDescription): void {
+    let target: Conn | undefined;
+    if (conn.cameraRoom && this.cameraSources.get(conn.cameraRoom) === conn) {
+      if (description.type !== "offer") {
+        this.replyError(conn, "BAD_PHASE", "摄像头只能发送 offer");
+        return;
+      }
+      target = this.cameraViewers.get(conn.cameraRoom);
+    } else if (conn.cameraWatch && this.cameraViewers.get(conn.cameraWatch) === conn) {
+      if (description.type !== "answer") {
+        this.replyError(conn, "BAD_PHASE", "大屏只能回复 answer");
+        return;
+      }
+      target = this.cameraSources.get(conn.cameraWatch);
+    } else {
+      this.replyError(conn, "BAD_PHASE", "还没有连接手机摄像头");
+      return;
+    }
+    if (!target) return;
+    this.send(target, { v: 1, type: "camera.signal", data: { description } });
+  }
+
+  private sendCameraPeerState(code: string): void {
+    const camera = this.cameraSources.get(code);
+    const viewer = this.cameraViewers.get(code);
+    if (viewer) {
+      this.send(viewer, { v: 1, type: "camera.peer", data: { connected: Boolean(camera) } });
+    }
+    if (camera) {
+      this.send(camera, { v: 1, type: "camera.peer", data: { connected: Boolean(viewer) } });
+    }
+  }
+
+  private detachCameraViewer(conn: Conn): void {
+    const code = conn.cameraWatch;
+    if (!code) return;
+    conn.cameraWatch = undefined;
+    if (this.cameraViewers.get(code) !== conn) return;
+    this.cameraViewers.delete(code);
+    this.sendCameraPeerState(code);
+  }
+
+  private detachCameraSource(conn: Conn): void {
+    const code = conn.cameraRoom;
+    if (!code) return;
+    conn.cameraRoom = undefined;
+    if (this.cameraSources.get(code) !== conn) return;
+    this.cameraSources.delete(code);
+    this.sendCameraPeerState(code);
+  }
+
   private backToLobby(conn: Conn): void {
     const record = this.roomOf(conn);
     if (!record) return;
@@ -887,6 +1092,8 @@ export class Hub {
 
   private onClose(conn: Conn): void {
     this.conns.delete(conn.id);
+    this.detachCameraViewer(conn);
+    this.detachCameraSource(conn);
 
     const { roomCode, playerId } = conn;
     if (!roomCode || !playerId) return;
