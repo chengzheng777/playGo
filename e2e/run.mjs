@@ -455,10 +455,35 @@ async function runMobileFlow(port, pages) {
   // 房主页此时在后台；切回前台并等状态落定，避免后台标签页的渲染/唤醒延迟
   await host.call("Page.bringToFront");
   await waitFor(host, "document.querySelectorAll('.player').length >= 5");
-  check(
-    "移动端玩家列表有移出按钮",
-    Boolean(await waitFor(host, "document.querySelectorAll('.kick-btn').length >= 4", 5000)),
+  const hasKickButtons = Boolean(
+    await waitFor(host, "document.querySelectorAll('.kick-btn').length >= 4", 5000),
   );
+  const kickState = hasKickButtons
+    ? ""
+    : String(
+        await evaluate(
+          host,
+          `import('/src/store.ts').then((m) => {
+            const s = m.store.getSnapshot();
+            return JSON.stringify({
+              view: s.view,
+              conn: s.conn,
+              hostId: s.room?.hostId,
+              youId: s.you?.id,
+              youName: s.you?.name,
+              hostPlays: s.room?.hostPlays,
+              phase: s.room?.phase,
+              error: s.error,
+              players: s.room?.players.map((p) => [p.name, p.role, p.ready, p.connected]),
+              playersInDom: document.querySelectorAll('.player').length,
+              kickButtonsInDom: document.querySelectorAll('.kick-btn').length,
+              homeInDom: Boolean(document.querySelector('.home')),
+              lobbyInDom: Boolean(document.querySelector('.lobby')),
+            });
+          }).catch((error) => 'STATE_ERROR ' + error)`,
+        ),
+      );
+  check("移动端玩家列表有移出按钮", hasKickButtons, kickState);
   check(
     "移动端出现未准备批量移出",
     Boolean(
