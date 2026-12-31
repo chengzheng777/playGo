@@ -282,7 +282,7 @@ interface YiyuTurn {
   teamId: "A" | "B";
   describerId: string;
   describerName: string;
-  mode: "talk" | "act" | "lip" | "rush" | "draw";
+  mode: "talk" | "act" | "rush" | "draw";
   deadline: number; // 服务端 epoch ms
   word?: string; // 非绘画模式发给大屏和描述者；绘画模式只发给描述者；揭晓后所有人可见
   guesses: YiyuGuess[]; // 仅抢答模式
@@ -332,7 +332,7 @@ interface YiyuEvent {
 2. `reveal` 到时 → 切下一队、下一位描述者、随机模式与词，进入新的 `turn`；
 3. 某队分数达到 `targetScore` → `ended`，广播 `winnerTeam`。
 
-模式池为 `talk / act / lip / rush / draw`；每回合随机且不与上一回合相同。进入新回合时画板清空。
+模式池为 `talk / act / rush / draw`；每回合随机且不与上一回合相同。进入新回合时画板清空。
 描述者掉线不会卡住回合：到点自动结算，下回合会跳过未连接的队员。
 
 ---
