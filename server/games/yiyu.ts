@@ -1,4 +1,6 @@
 import type {
+  DrawAction,
+  DrawStroke,
   Player,
   YiyuAction,
   YiyuEvent,
@@ -8,9 +10,11 @@ import type {
   YiyuTeamId,
   YiyuView,
 } from "../../shared/protocol";
+import type { DrawDelta } from "./draw";
 import { WORDS } from "./words";
 
-const MODES: readonly YiyuMode[] = ["talk", "act", "lip", "rush"];
+const MODES: readonly YiyuMode[] = ["talk", "act", "lip", "rush", "draw"];
+const MAX_DRAW_POINTS = 6000;
 const TEAM_NAME: Record<YiyuTeamId, string> = { A: "青队", B: "橙队" };
 
 interface Member {
@@ -35,6 +39,8 @@ interface TurnState {
   word: string;
   deadline: number;
   guesses: { playerId: string; name: string; text: string; ok: boolean }[];
+  strokes: DrawStroke[];
+  pointCount: number;
   result?: YiyuResult;
   winnerName?: string;
 }
@@ -59,8 +65,9 @@ function normalize(text: string): string {
  *
  * 分队：按座位奇偶自动分成青队 / 橙队。
  * 回合：两队交替，每队轮流派一人当描述者；描述者看到词，队友在现实里喊答案。
- * 模式：语言 / 动作 / 唇语 / 抢答，每回合随机。
+ * 模式：语言 / 动作 / 唇语 / 抢答 / 你画我猜，每回合随机。
  * 抢答：全场都能提交答案，谁先答对，分算谁的队。
+ * 你画我猜：描述者在手机上画，所有端实时看画板，队友口头猜词。
  *
  * 所有方法都接收 now，方便测试里注入时间。
  */
@@ -156,6 +163,64 @@ export class YiyuGame {
     return false;
   }
 
+  /** 绘画模式：只有当前描述者能提交笔迹；返回需要广播的增量。 */
+  stroke(playerId: string, action: Extract<DrawAction, { type: "stroke" }>): DrawDelta | null {
+    const turn = this.turn;
+    if (this.phase !== "turn" || !turn || turn.mode !== "draw" || turn.describerId !== playerId) {
+      return null;
+    }
+
+    const points = action.points
+      .slice(0, 200)
+      .filter(
+        (point) =>
+          Number.isFinite(point.x) &&
+          Number.isFinite(point.y) &&
+          point.x >= 0 &&
+          point.x <= 1 &&
+          point.y >= 0 &&
+          point.y <= 1,
+      )
+      .map((point) => ({
+        x: Math.round(point.x * 1000) / 1000,
+        y: Math.round(point.y * 1000) / 1000,
+      }));
+    if (points.length === 0) return null;
+    if (!/^#[0-9a-fA-F]{6}$/.test(action.color)) return null;
+
+    const width = Math.min(24, Math.max(1, action.width));
+    const strokeId = action.strokeId.slice(0, 24);
+    if (turn.pointCount + points.length > MAX_DRAW_POINTS) return null;
+
+    if (action.start) {
+      turn.strokes.push({ id: strokeId, color: action.color, width, points });
+    } else {
+      const stroke = turn.strokes.find((item) => item.id === strokeId);
+      if (!stroke) return null;
+      stroke.points.push(...points);
+    }
+    turn.pointCount += points.length;
+
+    return {
+      strokeId,
+      points,
+      color: action.color,
+      width,
+      start: action.start,
+    };
+  }
+
+  /** 绘画模式：只有当前描述者能清空自己这一回合的画板。 */
+  clear(playerId: string): boolean {
+    const turn = this.turn;
+    if (this.phase !== "turn" || !turn || turn.mode !== "draw" || turn.describerId !== playerId) {
+      return false;
+    }
+    turn.strokes.length = 0;
+    turn.pointCount = 0;
+    return true;
+  }
+
   tick(now: number): boolean {
     if (this.phase === "turn" && this.turn && now >= this.turn.deadline) {
       this.resolve("timeout", now);
@@ -198,8 +263,16 @@ export class YiyuGame {
             describerName: turn.describerName,
             mode: turn.mode,
             deadline: turn.deadline,
-            word: isScreen || isDescriber || reveal ? turn.word : undefined,
+            word:
+              isDescriber || reveal || (isScreen && turn.mode !== "draw") ? turn.word : undefined,
             guesses: turn.guesses.map((guess) => ({ ...guess })),
+            strokes:
+              turn.mode === "draw"
+                ? turn.strokes.map((stroke) => ({
+                    ...stroke,
+                    points: stroke.points.map((point) => ({ ...point })),
+                  }))
+                : undefined,
             result: turn.result,
             winnerName: turn.winnerName,
           }
@@ -226,18 +299,24 @@ export class YiyuGame {
 
     this.currentTeam = teamId;
     const word = this.pickWord();
+    const mode = this.pickMode();
 
     this.turn = {
       teamId,
       describerId: describer.id,
       describerName: describer.name,
-      mode: this.pickMode(),
+      mode,
       word,
       deadline: now + this.roundMs,
       guesses: [],
+      strokes: [],
+      pointCount: 0,
     };
     this.phase = "turn";
-    this.emit("turn", `${TEAM_NAME[teamId]} · ${describer.name} 来比划`);
+    this.emit(
+      "turn",
+      `${TEAM_NAME[teamId]} · ${describer.name} 来${mode === "draw" ? "画" : "比划"}`,
+    );
   }
 
   private pickDescriber(teamId: YiyuTeamId): Member | null {

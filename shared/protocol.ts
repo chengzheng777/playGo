@@ -152,7 +152,7 @@ export type DrawSettingsPatch = Omit<DrawSettings, "customWords"> & {
   customWords?: string[];
 };
 
-export type YiyuMode = "talk" | "act" | "lip" | "rush";
+export type YiyuMode = "talk" | "act" | "lip" | "rush" | "draw";
 export type YiyuTeamId = "A" | "B";
 export type YiyuPhase = "turn" | "reveal" | "ended";
 export type YiyuResult = "correct" | "skip" | "timeout";
@@ -188,6 +188,8 @@ export interface YiyuTurn {
   /** 只有描述者与揭晓之后才有值 */
   word?: string;
   guesses: YiyuGuess[];
+  /** 仅绘画模式有：当前回合的全量笔迹 */
+  strokes?: DrawStroke[];
   result?: YiyuResult;
   winnerName?: string;
 }
@@ -210,7 +212,12 @@ export interface YiyuView {
   lastEvent: YiyuEvent | null;
 }
 
-export type YiyuAction = { type: "correct" } | { type: "skip" } | { type: "guess"; text: string };
+export type YiyuAction =
+  | { type: "correct" }
+  | { type: "skip" }
+  | { type: "guess"; text: string }
+  | Extract<DrawAction, { type: "stroke" }>
+  | { type: "clear" };
 
 export type UnoColor = "red" | "yellow" | "green" | "blue";
 export type UnoCardColor = UnoColor | "wild";

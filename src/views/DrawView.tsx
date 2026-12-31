@@ -6,7 +6,7 @@ import { type DrawEvent, store, useAppState } from "../store";
 
 const W = 1000;
 const H = 750;
-const COLORS = [
+export const COLORS = [
   "#111827",
   "#ef4444",
   "#f97316",
@@ -16,7 +16,7 @@ const COLORS = [
   "#8b5cf6",
   "#ec4899",
 ];
-const WIDTHS = [5, 10, 18];
+export const WIDTHS = [5, 10, 18];
 const CONN_LABEL: Record<string, string> = {
   idle: "未连接",
   connecting: "连接中",
@@ -76,7 +76,13 @@ function paintPolyline(
 }
 
 /** 大屏 / 猜词手机：只读渲染，接收全量笔迹 + 增量 */
-function BoardCanvas({ strokes, event }: { strokes: DrawStroke[]; event: DrawEvent | null }) {
+export function BoardCanvas({
+  strokes,
+  event,
+}: {
+  strokes: DrawStroke[];
+  event: DrawEvent | null;
+}) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const lastSeq = useRef(0);
   const lastPoint = useRef(new Map<string, DrawPoint>());
@@ -118,7 +124,7 @@ function BoardCanvas({ strokes, event }: { strokes: DrawStroke[]; event: DrawEve
 }
 
 /** 画手的可交互画板：本地即时绘制，同时按批发送 */
-function DrawPad({
+export function DrawPad({
   disabled,
   color,
   width,

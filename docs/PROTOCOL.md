@@ -282,10 +282,11 @@ interface YiyuTurn {
   teamId: "A" | "B";
   describerId: string;
   describerName: string;
-  mode: "talk" | "act" | "lip" | "rush";
+  mode: "talk" | "act" | "lip" | "rush" | "draw";
   deadline: number; // 服务端 epoch ms
-  word?: string; // 只发给大屏（房主），或 turn 结束后才有
+  word?: string; // 非绘画模式发给大屏和描述者；绘画模式只发给描述者；揭晓后所有人可见
   guesses: YiyuGuess[]; // 仅抢答模式
+  strokes?: DrawStroke[]; // 仅绘画模式有，当前回合全量笔迹
   result?: "correct" | "skip" | "timeout";
   winnerName?: string;
 }
@@ -297,7 +298,9 @@ interface YiyuEvent {
 }
 ```
 
-裁剪规则：`word` 只发给大屏（房主）；只要进入 `reveal` / `ended`，所有人可见。
+裁剪规则：非绘画模式的 `word` 发给大屏（房主）和描述者；绘画模式只发给描述者，大屏与
+其他玩家看 `strokes`。只要进入 `reveal` / `ended`，所有人可见答案。`strokes` 只发给所有大屏和
+参赛者（含描述者），内容本来就是公开的。
 房主不参赛，`teams` 里只包含手机玩家。
 倒计时不靠推送，客户端用 `room.state.serverTime` 校准本地时钟后自行渲染。
 
@@ -307,11 +310,19 @@ interface YiyuEvent {
 { "v": 1, "type": "game.action", "data": { "action": { "type": "correct" } } }
 { "v": 1, "type": "game.action", "data": { "action": { "type": "skip" } } }
 { "v": 1, "type": "game.action", "data": { "action": { "type": "guess", "text": "泡面" } } }
+{ "v": 1, "type": "game.action", "data": { "action": {
+  "type": "stroke", "strokeId": "s1", "points": [{ "x": 0.2, "y": 0.4 }],
+  "color": "#111827", "width": 10, "start": true
+} } }
+{ "v": 1, "type": "game.action", "data": { "action": { "type": "clear" } } }
 ```
 
 - `correct` / `skip`：当前回合的描述者**或大屏（房主）**能发；其他玩家发送会被静默忽略。
   大屏可以代为计分，这样描述者不必一边比划一边看手机。
 - `guess`：只在 `mode === "rush"` 且是参赛的手机玩家、且不是描述者时有效；答案归一化后全等才算对，首答命中者所在队伍 +1。大屏不能抢答。
+- `stroke` / `clear`：只在 `mode === "draw"` 的 `turn` 阶段、且发送者是当前描述者时有效；坐标归一化到 0–1、
+  单次最多 200 点、颜色 `#RRGGBB`、线宽 1–24、单回合总点数上限 6000，超出或非法提交被忽略。
+  服务端用 `draw.delta` / `draw.clear` 广播笔迹增量；`YiyuTurn.strokes` 是全量快照，用于刷新 / 重连。
 
 ### 7.3 回合推进
 
@@ -321,6 +332,7 @@ interface YiyuEvent {
 2. `reveal` 到时 → 切下一队、下一位描述者、随机模式与词，进入新的 `turn`；
 3. 某队分数达到 `targetScore` → `ended`，广播 `winnerTeam`。
 
+模式池为 `talk / act / lip / rush / draw`；每回合随机且不与上一回合相同。进入新回合时画板清空。
 描述者掉线不会卡住回合：到点自动结算，下回合会跳过未连接的队员。
 
 ---
@@ -534,7 +546,7 @@ interface DrawStroke {
 
 ### 13.3 观战视图裁剪
 
-- 一愚惊人：`word` 发给大屏（`screen` / `spectator`）和当前描述者；参赛房主不是描述者时拿不到。
+- 一愚惊人：非绘画模式的 `word` 发给大屏（`screen` / `spectator`）和当前描述者；绘画模式只发给当前描述者（大屏看画板）；参赛房主不是描述者时拿不到。
 - 你画我猜：`word` 只发给当前画手，大屏与猜词者都拿不到。
 - UNO：`hand` 只发给参赛者；大屏 `hand=[]`、`playableIds=[]`。
 - 拍颜色：`results[].photo` 只发给大屏；参赛房主和其他玩家拿不到别人的照片。

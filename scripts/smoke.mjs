@@ -277,7 +277,13 @@ async function main() {
     "手机玩家分成两队",
     hostStart.data.game.teams.every((team) => team.members.length === 1),
   );
-  check("大屏能看到词", typeof hostStart.data.game.turn.word === "string");
+  check(
+    "大屏能看到词或画板",
+    hostStart.data.game.turn.mode === "draw"
+      ? hostStart.data.game.turn.word === undefined &&
+          Array.isArray(hostStart.data.game.turn.strokes)
+      : typeof hostStart.data.game.turn.word === "string",
+  );
 
   const playerStates = [
     { client: guest2, state: bobStart },
@@ -324,6 +330,85 @@ async function main() {
     "描述者自己也能计分",
     reveal2.data.game.teams.reduce((sum, team) => sum + team.score, 0) === 2,
   );
+
+  // 模式每次随机；用跳过（不加分）把回合推进到「你画我猜」再走一遍绘画协议
+  let round = 2;
+  let drawState = null;
+  for (let attempt = 0; attempt < 30 && !drawState; attempt++) {
+    const nextTurn = await host.next(
+      (m) => m.type === "room.state" && m.data.game?.phase === "turn" && m.data.game.round > round,
+      8000,
+    );
+    round = nextTurn.data.game.round;
+    if (nextTurn.data.game.turn.mode === "draw") {
+      drawState = nextTurn;
+      break;
+    }
+    host.send("game.action", { action: { type: "skip" } });
+  }
+  check("能随机到你画我猜模式", drawState !== null);
+
+  if (drawState) {
+    const drawTurn = drawState.data.game.turn;
+    const drawDescriber = playerStates.find(
+      (entry) => entry.state.data.you.id === drawTurn.describerId,
+    );
+    const drawOther = playerStates.find((entry) => entry !== drawDescriber);
+    check("你画我猜模式大屏不显示词", drawTurn.word === undefined);
+    check("你画我猜模式带全量笔迹快照", Array.isArray(drawTurn.strokes));
+
+    const describerState = await drawDescriber.client.next(
+      (m) =>
+        m.type === "room.state" && m.data.game?.phase === "turn" && m.data.game.round === round,
+    );
+    const otherState = await drawOther.client.next(
+      (m) =>
+        m.type === "room.state" && m.data.game?.phase === "turn" && m.data.game.round === round,
+    );
+    check("你画我猜模式描述者手机能看到词", typeof describerState.data.game.turn.word === "string");
+    check("你画我猜模式其他玩家看不到词", otherState.data.game.turn.word === undefined);
+
+    drawDescriber.client.send("game.action", {
+      action: {
+        type: "stroke",
+        strokeId: "smoke-s1",
+        points: [
+          { x: 0.2, y: 0.3 },
+          { x: 0.25, y: 0.35 },
+        ],
+        color: "#111827",
+        width: 10,
+        start: true,
+      },
+    });
+    const delta = await host.next((m) => m.type === "draw.delta" && m.data.strokeId === "smoke-s1");
+    check("你画我猜笔迹实时广播给大屏", delta.data.points?.length === 2);
+
+    drawDescriber.client.send("game.action", { action: { type: "clear" } });
+    const cleared = await host.next((m) => m.type === "draw.clear");
+    check("你画我猜清空广播给大屏", Boolean(cleared));
+
+    drawDescriber.client.send("game.action", {
+      action: {
+        type: "stroke",
+        strokeId: "smoke-s2",
+        points: [{ x: 0.4, y: 0.5 }],
+        color: "#111827",
+        width: 10,
+        start: true,
+      },
+    });
+    await host.next((m) => m.type === "draw.delta" && m.data.strokeId === "smoke-s2");
+    host.send("game.action", { action: { type: "skip" } });
+    const drawReveal = await host.next(
+      (m) =>
+        m.type === "room.state" &&
+        m.data.game?.phase === "reveal" &&
+        m.data.game.round === round &&
+        m.data.game.turn?.result === "skip",
+    );
+    check("你画我猜揭晓时保留全量笔迹", drawReveal.data.game.turn?.strokes?.length === 1);
+  }
 
   host.send("game.back", {});
   const backToLobby = await host.next(

@@ -5526,3 +5526,84 @@ select {
   color: var(--muted);
   line-height: 1.7;
 }
+
+/* 一愚惊人 · 你画我猜模式 */
+
+.mode-chip[data-mode="draw"] {
+  color: #86efac;
+  border-color: rgba(134, 239, 172, 0.35);
+  background: rgba(134, 239, 172, 0.1);
+}
+
+.yiyu-draw-arena {
+  gap: 12px;
+}
+
+.yiyu-draw-stage {
+  width: 100%;
+  max-width: 620px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.3);
+}
+
+.yiyu-draw-stage .draw-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  background: #fff;
+  touch-action: none;
+}
+
+.yiyu-draw-arena .draw-tools {
+  width: 100%;
+  max-width: 420px;
+  align-items: center;
+}
+
+.yiyu-draw-arena .draw-swatches,
+.yiyu-draw-arena .draw-widths {
+  justify-content: center;
+}
+
+.yiyu-draw-arena .draw-widths {
+  flex-wrap: wrap;
+}
+
+.yiyu-draw-arena .phone-word {
+  width: 100%;
+  max-width: 420px;
+}
+
+.yiyu-draw-arena .timer {
+  width: 96px;
+  height: 96px;
+}
+
+.yiyu-draw-arena .timer svg {
+  width: 96px;
+  height: 96px;
+}
+
+.yiyu-draw-arena .timer-num {
+  font-size: 26px;
+}
+
+.yiyu-draw-arena .turn-actions {
+  flex-direction: row;
+  max-width: 420px;
+}
+
+.yiyu-draw-arena .turn-actions .btn-big {
+  flex: 1;
+  height: 48px;
+  font-size: 16px;
+}
+
+.yiyu-draw-arena .turn-actions .btn-ghost {
+  height: 48px;
+}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { YiyuGame } from "../server/games/yiyu";
 import { defaultAvatar } from "../shared/avatars";
 import type { Player } from "../shared/protocol";
@@ -34,8 +34,13 @@ function describerOf(game: YiyuGame): string | null {
   return game.viewFor(HOST_ID).turn?.describerId ?? null;
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("一愚惊人", () => {
   it("开局只有大屏能看到词", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.01);
     const game = new YiyuGame(participants, options(3, 10), 1000);
     expect(game.phase).toBe("turn");
     expect(game.round).toBe(1);
@@ -118,6 +123,7 @@ describe("一愚惊人", () => {
   });
 
   it("房主参赛时进入队伍；描述者手机和大屏能看到词，参赛房主不能代计分", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.01);
     const two = makePlayers(2);
     two[0]!.role = "player";
     // 让 p2 坐 0 号位先进 A 队，房主 p1 坐 1 号位进 B 队；第一回合 A 队 p2 描述
@@ -159,5 +165,132 @@ describe("一愚惊人", () => {
     expect(view.teams.every((team) => team.members.every((member) => member.id !== HOST_ID))).toBe(
       true,
     );
+  });
+
+  it("你画我猜模式：回合中只有描述者能看到词，大屏也看不到", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    const game = new YiyuGame(participants, options(9, 30), 1000);
+    const hostView = game.viewFor(HOST_ID);
+    const turn = hostView.turn!;
+    expect(turn.mode).toBe("draw");
+    expect(turn.word).toBeUndefined();
+    expect(turn.strokes).toEqual([]);
+
+    const describerId = turn.describerId;
+    expect(typeof game.viewFor(describerId).turn?.word).toBe("string");
+    for (const player of participants) {
+      if (player.id !== describerId) {
+        expect(game.viewFor(player.id).turn?.word).toBeUndefined();
+      }
+    }
+  });
+
+  it("你画我猜模式：只有描述者能画笔迹或清空，并校验坐标、颜色、线宽与点数上限", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    const game = new YiyuGame(participants, options(9, 30), 1000);
+    const describerId = game.viewFor(HOST_ID).turn!.describerId;
+    const other = participants.find((player) => player.id !== describerId)!;
+
+    const base = {
+      type: "stroke" as const,
+      strokeId: "s-1",
+      points: [
+        { x: 0.1, y: 0.2 },
+        { x: 1.2, y: 0.5 },
+      ],
+      color: "#123456",
+      width: 100,
+      start: true,
+    };
+    expect(game.stroke(other.id, base)).toBeNull();
+    expect(game.stroke(describerId, { ...base, color: "red" })).toBeNull();
+    expect(game.stroke(describerId, { ...base, points: [{ x: -0.1, y: 2 }] })).toBeNull();
+    expect(game.clear(other.id)).toBe(false);
+    expect(game.viewFor(HOST_ID).turn?.strokes).toEqual([]);
+
+    const delta = game.stroke(describerId, base);
+    expect(delta).toEqual({
+      strokeId: "s-1",
+      points: [{ x: 0.1, y: 0.2 }],
+      color: "#123456",
+      width: 24,
+      start: true,
+    });
+    expect(game.viewFor(HOST_ID).turn?.strokes?.[0]?.points).toEqual([{ x: 0.1, y: 0.2 }]);
+
+    expect(
+      game.stroke(describerId, {
+        ...base,
+        start: false,
+        points: [{ x: 0.2, y: 0.2 }],
+      }),
+    ).not.toBeNull();
+    expect(game.viewFor(HOST_ID).turn?.strokes?.[0]?.points).toHaveLength(2);
+    expect(game.clear(describerId)).toBe(true);
+    expect(game.viewFor(HOST_ID).turn?.strokes).toEqual([]);
+
+    // 单回合总点数上限 6000；超出后忽略
+    const many = Array.from({ length: 200 }, () => ({ x: 0.5, y: 0.5 }));
+    for (let index = 0; index < 30; index++) {
+      expect(
+        game.stroke(describerId, {
+          ...base,
+          strokeId: `fill-${index}`,
+          points: many,
+        }),
+      ).not.toBeNull();
+    }
+    expect(
+      game.stroke(describerId, { ...base, strokeId: "over-limit", points: [{ x: 0.1, y: 0.1 }] }),
+    ).toBeNull();
+  });
+
+  it("你画我猜模式：笔迹累计到全量视图，猜对后揭晓，下一回合清空", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    const game = new YiyuGame(participants, options(9, 30), 1000);
+    const turn = game.viewFor(HOST_ID).turn!;
+    const describerId = turn.describerId;
+    const other = participants.find((player) => player.id !== describerId)!;
+    const word = game.viewFor(describerId).turn?.word;
+    const action = {
+      type: "stroke" as const,
+      strokeId: "s-1",
+      points: [{ x: 0.2, y: 0.3 }],
+      color: "#111827",
+      width: 10,
+      start: true,
+    };
+
+    expect(game.stroke(describerId, action)).not.toBeNull();
+    expect(game.action(other.id, { type: "guess", text: word ?? "" }, 1100)).toBe(false);
+    expect(game.action(describerId, { type: "correct" }, 1200)).toBe(true);
+    const reveal = game.viewFor(other.id);
+    expect(reveal.phase).toBe("reveal");
+    expect(reveal.turn?.word).toBe(word);
+    expect(reveal.turn?.strokes).toHaveLength(1);
+
+    expect(game.tick(1200 + 1900)).toBe(true);
+    const next = game.viewFor(HOST_ID);
+    expect(next.round).toBe(2);
+    expect(next.turn?.mode).not.toBe("draw");
+    expect(next.turn?.strokes).toBeUndefined();
+  });
+
+  it("非绘画模式忽略笔迹和清空动作", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.01);
+    const game = new YiyuGame(participants, options(9, 30), 1000);
+    const describerId = game.viewFor(HOST_ID).turn!.describerId;
+    expect(game.viewFor(HOST_ID).turn?.mode).not.toBe("draw");
+    const action = {
+      type: "stroke" as const,
+      strokeId: "s-1",
+      points: [{ x: 0.2, y: 0.3 }],
+      color: "#111827",
+      width: 10,
+      start: true,
+    };
+    expect(game.stroke(describerId, action)).toBeNull();
+    expect(game.clear(describerId)).toBe(false);
+    expect(game.viewFor(HOST_ID).turn?.strokes).toBeUndefined();
   });
 });
