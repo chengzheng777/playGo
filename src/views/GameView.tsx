@@ -1,12 +1,13 @@
 import type { FormEvent } from "react";
 import { useEffect, useRef, useState } from "react";
-import type { Player, Room, YiyuMode, YiyuTeam, YiyuView } from "../../shared/protocol";
+import type { DrawPoint, Player, Room, YiyuMode, YiyuTeam, YiyuView } from "../../shared/protocol";
 import { AvatarBadge } from "../components/Avatar";
 import { Confetti } from "../components/Confetti";
 import { TimerRing } from "../components/TimerRing";
 import { haptics } from "../lib/haptics";
 import { isMuted, setMuted, sfx } from "../lib/sound";
-import { store, useAppState } from "../store";
+import { type DrawEvent, store, useAppState } from "../store";
+import { BoardCanvas, COLORS, DrawPad, WIDTHS } from "./DrawView";
 
 const MODE_INFO: Record<YiyuMode, { label: string; icon: string; hint: string; watch: string }> = {
   talk: {
@@ -33,6 +34,12 @@ const MODE_INFO: Record<YiyuMode, { label: string; icon: string; hint: string; w
     hint: "你来描述，全场都能抢答",
     watch: "全场抢答，用手机输入答案",
   },
+  draw: {
+    label: "你画我猜",
+    icon: "🖌️",
+    hint: "你只能在手机上画，不能说出词里的字",
+    watch: "看画猜词，猜中喊出来",
+  },
 };
 
 const CONN_LABEL: Record<string, string> = {
@@ -49,6 +56,7 @@ interface GameRoomProps {
   game: YiyuView;
   conn: string;
   serverOffset: number;
+  drawEvent: DrawEvent | null;
 }
 
 export function GameView() {
@@ -61,11 +69,12 @@ export function GameView() {
       game={state.game}
       conn={state.conn}
       serverOffset={state.serverOffset}
+      drawEvent={state.drawEvent}
     />
   );
 }
 
-function GameRoom({ room, you, game, conn, serverOffset }: GameRoomProps) {
+function GameRoom({ room, you, game, conn, serverOffset, drawEvent }: GameRoomProps) {
   const [now, setNow] = useState(() => Date.now() + serverOffset);
   const [guess, setGuess] = useState("");
   const [burst, setBurst] = useState(0);
@@ -246,7 +255,20 @@ function GameRoom({ room, you, game, conn, serverOffset }: GameRoomProps) {
 
       <main className="arena-wrap">
         {phase === "turn" && turn ? (
-          isScreen ? (
+          turn.mode === "draw" ? (
+            <DrawTurn
+              game={game}
+              turn={turn}
+              teamName={activeTeam?.name ?? ""}
+              remaining={remaining}
+              total={total}
+              critical={critical}
+              isScreen={isScreen}
+              isDescriber={isDescriber}
+              canScore={canScore}
+              drawEvent={drawEvent}
+            />
+          ) : isScreen ? (
             <ScreenTurn
               game={game}
               turn={turn}
@@ -290,6 +312,135 @@ function GameRoom({ room, you, game, conn, serverOffset }: GameRoomProps) {
         )}
       </main>
     </div>
+  );
+}
+
+function DrawTurn({
+  game,
+  turn,
+  teamName,
+  remaining,
+  total,
+  critical,
+  isScreen,
+  isDescriber,
+  canScore,
+  drawEvent,
+}: {
+  game: YiyuView;
+  turn: NonNullable<YiyuView["turn"]>;
+  teamName: string;
+  remaining: number;
+  total: number;
+  critical: boolean;
+  isScreen: boolean;
+  isDescriber: boolean;
+  canScore: boolean;
+  drawEvent: DrawEvent | null;
+}) {
+  const info = MODE_INFO.draw;
+  const [color, setColor] = useState(COLORS[0]);
+  const [width, setWidth] = useState(WIDTHS[1]);
+  const [clearKey, setClearKey] = useState(0);
+
+  function sendStroke(strokeId: string, points: DrawPoint[], start: boolean) {
+    store.gameAction({ type: "stroke", strokeId, points, color, width, start });
+  }
+
+  return (
+    <section className={`arena yiyu-draw-arena${isScreen ? " screen-arena" : " phone-arena"}`}>
+      <div className="turn-head">
+        <span className="mode-chip" data-mode="draw">
+          <b>{info.icon}</b>
+          {info.label}
+        </span>
+        <span className="turn-team">
+          {teamName}回合 · {turn.describerName} {isDescriber ? "来画" : "正在画"}
+        </span>
+      </div>
+
+      <div className="yiyu-draw-stage">
+        {isDescriber ? (
+          <DrawPad
+            disabled={false}
+            color={color}
+            width={width}
+            resetKey={`${turn.deadline}-${clearKey}`}
+            onStroke={sendStroke}
+          />
+        ) : (
+          <BoardCanvas strokes={turn.strokes ?? []} event={drawEvent} />
+        )}
+      </div>
+
+      {isDescriber && turn.word && (
+        <div className="phone-word yiyu-draw-word">
+          你要画：<b>{turn.word}</b>
+        </div>
+      )}
+
+      {isDescriber && (
+        <div className="draw-tools yiyu-draw-tools">
+          <div className="draw-swatches">
+            {COLORS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                className={`draw-swatch${color === value ? " on" : ""}`}
+                style={{ background: value }}
+                aria-label={`颜色 ${value}`}
+                onClick={() => setColor(value)}
+              />
+            ))}
+          </div>
+          <div className="draw-widths">
+            {WIDTHS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                className={`draw-width${width === value ? " on" : ""}`}
+                onClick={() => setWidth(value)}
+                aria-label={`线宽 ${value}`}
+              >
+                <i style={{ width: value, height: value }} />
+              </button>
+            ))}
+            <button
+              type="button"
+              className="btn btn-ghost btn-mini"
+              onClick={() => {
+                setClearKey((value) => value + 1);
+                store.gameAction({ type: "clear" });
+              }}
+            >
+              清空
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isDescriber && <p className="screen-foot">{info.watch}</p>}
+
+      <TimerRing remaining={remaining} total={total} critical={critical} />
+
+      {canScore && (
+        <div className="turn-actions">
+          <button
+            className="btn btn-primary btn-big"
+            onClick={() => store.gameAction({ type: "correct" })}
+          >
+            猜对了 +1
+          </button>
+          <button className="btn btn-ghost" onClick={() => store.gameAction({ type: "skip" })}>
+            跳过
+          </button>
+        </div>
+      )}
+
+      <p className="screen-foot">
+        {game.round > 0 ? `第 ${game.round} 轮 · ` : ""}先到 {game.targetScore} 分
+      </p>
+    </section>
   );
 }
 

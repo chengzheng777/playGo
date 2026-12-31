@@ -1280,11 +1280,26 @@ async function main() {
       Boolean(await waitFor(phone, "!!document.querySelector('.phone-arena')")),
     );
 
-    const word = await evaluate(
+    const screenMode = await evaluate(
       host,
-      "document.querySelector('.screen-arena .word')?.textContent ?? ''",
+      "document.querySelector('.screen-arena .mode-chip')?.getAttribute('data-mode') ?? ''",
     );
-    check("大屏显示词语", typeof word === "string" && word.length > 0, word);
+    if (screenMode === "draw") {
+      check(
+        "大屏显示你画我猜画板",
+        Boolean(await waitFor(host, "!!document.querySelector('.screen-arena .draw-canvas')")),
+      );
+      check(
+        "你画我猜大屏不显示答案词",
+        (await evaluate(host, "!document.querySelector('.screen-arena .word')")) === true,
+      );
+    } else {
+      const word = await evaluate(
+        host,
+        "document.querySelector('.screen-arena .word')?.textContent ?? ''",
+      );
+      check("大屏显示词语", typeof word === "string" && word.length > 0, word);
+    }
     check(
       "手机上不出现词语",
       (await evaluate(phone, "!document.querySelector('.phone-arena .word')")) === true,
@@ -1326,6 +1341,55 @@ async function main() {
 
     await screenshot(host, "e2e-host");
     await screenshot(phone, "e2e-phone");
+
+    // 模式随机：用跳过（不加分）把回合推进到「你画我猜」，再检查画板 UI
+    let drawModeSeen = false;
+    for (let attempt = 0; attempt < 24 && !drawModeSeen; attempt++) {
+      const mode = await waitFor(
+        host,
+        "document.querySelector('.screen-arena .mode-chip')?.getAttribute('data-mode') ?? null",
+        8000,
+      );
+      if (mode === "draw") {
+        drawModeSeen = true;
+        break;
+      }
+      await click(host, ".screen-arena .turn-actions .btn-ghost");
+      await waitFor(host, "!!document.querySelector('.reveal')", 5000);
+      await waitFor(host, "!document.querySelector('.reveal')", 6000);
+    }
+    check("能进入你画我猜模式", drawModeSeen);
+    if (drawModeSeen) {
+      check(
+        "你画我猜大屏画板可见",
+        Boolean(await waitFor(host, "!!document.querySelector('.screen-arena .draw-canvas')")),
+      );
+      check(
+        "你画我猜画板在手机上同步显示",
+        Boolean(await waitFor(phone, "!!document.querySelector('.phone-arena .draw-canvas')")),
+      );
+      const describerOnPhone = await evaluate(
+        phone,
+        "!!document.querySelector('.phone-arena .draw-pad')",
+      );
+      if (describerOnPhone) {
+        check(
+          "你画我猜描述者手机显示词和工具",
+          (await evaluate(
+            phone,
+            "Boolean(document.querySelector('.phone-arena .phone-word')) && document.querySelectorAll('.phone-arena .draw-swatch').length >= 6 && document.querySelectorAll('.phone-arena .draw-width').length >= 3",
+          )) === true,
+        );
+      } else {
+        check(
+          "你画我猜其他手机只读画板且没有词",
+          (await evaluate(
+            phone,
+            "!document.querySelector('.phone-arena .draw-pad') && !!document.querySelector('.phone-arena .draw-canvas') && !document.querySelector('.phone-arena .phone-word')",
+          )) === true,
+        );
+      }
+    }
 
     await runMobileFlow(port, pages);
     await runHostPlaysFlow(port, pages);

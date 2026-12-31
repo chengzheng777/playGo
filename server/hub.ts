@@ -917,6 +917,19 @@ export class Hub {
     if (record.party) {
       changed = record.party.action(conn.playerId, action as PartyGameAction, now);
     } else if (record.game) {
+      if (action.type === "stroke") {
+        const delta = record.game.stroke(conn.playerId, action);
+        if (delta) {
+          this.broadcastRaw(record.room.code, { v: 1, type: "draw.delta", data: delta });
+        }
+        return;
+      }
+      if (action.type === "clear") {
+        if (record.game.clear(conn.playerId)) {
+          this.broadcastRaw(record.room.code, { v: 1, type: "draw.clear", data: {} });
+        }
+        return;
+      }
       changed = record.game.action(conn.playerId, action as YiyuAction, now);
     } else if (record.uno) {
       changed = record.uno.action(conn.playerId, action as UnoAction, now);
