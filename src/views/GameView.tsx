@@ -22,12 +22,6 @@ const MODE_INFO: Record<YiyuMode, { label: string; icon: string; hint: string; w
     hint: "只能比划，一个字都不能说",
     watch: "只能比划，看动作猜",
   },
-  lip: {
-    label: "唇语",
-    icon: "👄",
-    hint: "只做口型，不要发出声音",
-    watch: "只看嘴型，不许出声",
-  },
   rush: {
     label: "抢答",
     icon: "⚡",

@@ -152,7 +152,7 @@ export type DrawSettingsPatch = Omit<DrawSettings, "customWords"> & {
   customWords?: string[];
 };
 
-export type YiyuMode = "talk" | "act" | "lip" | "rush" | "draw";
+export type YiyuMode = "talk" | "act" | "rush" | "draw";
 export type YiyuTeamId = "A" | "B";
 export type YiyuPhase = "turn" | "reveal" | "ended";
 export type YiyuResult = "correct" | "skip" | "timeout";

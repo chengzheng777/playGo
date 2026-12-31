@@ -1390,12 +1390,6 @@ select {
   background: rgba(196, 181, 253, 0.1);
 }
 
-.mode-chip[data-mode="lip"] {
-  color: #f9a8d4;
-  border-color: rgba(249, 168, 212, 0.35);
-  background: rgba(249, 168, 212, 0.1);
-}
-
 .mode-chip[data-mode="rush"] {
   color: #fcd34d;
   border-color: rgba(252, 211, 77, 0.35);

@@ -13,7 +13,7 @@ import type {
 import type { DrawDelta } from "./draw";
 import { WORDS } from "./words";
 
-const MODES: readonly YiyuMode[] = ["talk", "act", "lip", "rush", "draw"];
+const MODES: readonly YiyuMode[] = ["talk", "act", "rush", "draw"];
 const MAX_DRAW_POINTS = 6000;
 const TEAM_NAME: Record<YiyuTeamId, string> = { A: "青队", B: "橙队" };
 
@@ -65,7 +65,7 @@ function normalize(text: string): string {
  *
  * 分队：按座位奇偶自动分成青队 / 橙队。
  * 回合：两队交替，每队轮流派一人当描述者；描述者看到词，队友在现实里喊答案。
- * 模式：语言 / 动作 / 唇语 / 抢答 / 你画我猜，每回合随机。
+ * 模式：语言 / 动作 / 抢答 / 你画我猜，每回合随机。
  * 抢答：全场都能提交答案，谁先答对，分算谁的队。
  * 你画我猜：描述者在手机上画，所有端实时看画板，队友口头猜词。
  *
